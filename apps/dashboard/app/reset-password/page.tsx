@@ -1,0 +1,224 @@
+"use client";
+
+import { Suspense, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { isValidPassword, PASSWORD_POLICY_MESSAGE } from "@codecstream/shared";
+import { Brand } from "@/components/DashboardShell";
+import { authClient } from "@/lib/auth-client";
+
+export default function ResetPasswordPage() {
+  return (
+    <Suspense fallback={<main className="min-h-screen bg-[#EAF4FE]" />}>
+      <ResetPasswordForm />
+    </Suspense>
+  );
+}
+
+function ResetPasswordForm() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const token = params.get("token");
+  const invalidLink = !token || Boolean(params.get("error"));
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+
+    if (!isValidPassword(password)) {
+      setError(PASSWORD_POLICY_MESSAGE);
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError("The passwords do not match.");
+      return;
+    }
+    if (!token) return;
+
+    setIsSubmitting(true);
+    try {
+      const result = await authClient.resetPassword({
+        newPassword: password,
+        token,
+      });
+      if (result.error) {
+        setError("This reset link is invalid or has expired. Request a new one.");
+        return;
+      }
+      router.push("/login?reset=1");
+    } catch {
+      setError("Unable to contact the service. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  const inputClass =
+    "mt-2 h-12 w-full rounded-xl border border-[#D7E4F6] bg-[#FAFBFE] px-4 text-sm outline-none placeholder:text-[#8994a9] focus:border-[#0E4E9F] focus:ring-4 focus:ring-[#D8EAFD]";
+
+  return (
+    <main className="grid min-h-screen bg-[#EAF4FE] lg:grid-cols-[1fr_0.88fr]">
+      <section className="flex min-h-screen flex-col px-6 py-6 sm:px-12 lg:px-16">
+        <Brand />
+        <div className="mx-auto flex w-full max-w-[400px] flex-1 flex-col justify-center py-16">
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#0E4E9F]">
+            Account security
+          </p>
+          <h1 className="mt-3 text-3xl font-semibold tracking-[-0.04em] text-[#0B1022]">
+            Choose a new password.
+          </h1>
+          <p className="mt-2 text-sm leading-6 text-[#4A5874]">
+            Set a new password for your CodecStream account using the
+            requirements below.
+          </p>
+
+          {invalidLink ? (
+            <div className="mt-8 space-y-5">
+              <p
+                role="alert"
+                className="rounded-xl border border-[#ead8d5] bg-[#faf1f0] px-4 py-3 text-sm leading-6 text-[#80514c]"
+              >
+                This reset link is invalid or has expired. Request a new link to
+                continue.
+              </p>
+              <Link
+                href="/forgot-password"
+                className="inline-flex h-12 w-full items-center justify-center rounded-xl bg-[#0E4E9F] px-4 text-sm font-medium text-white shadow-sm hover:bg-[#0b4288]"
+              >
+                Request a new reset link
+              </Link>
+            </div>
+          ) : (
+            <form onSubmit={onSubmit} className="mt-8 space-y-5">
+              <label
+                htmlFor="password"
+                className="block text-sm font-medium text-[#0B1022]"
+              >
+                New password
+                <input
+                  id="password"
+                  name="password"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder="Create a strong password"
+                  className={inputClass}
+                />
+              </label>
+              <p className="-mt-3 text-xs leading-5 text-[#4A5874]">
+                Use 8+ characters with uppercase and lowercase letters, a
+                number, and a special character. No underscores or commas.
+              </p>
+              <label
+                htmlFor="confirm-password"
+                className="block text-sm font-medium text-[#0B1022]"
+              >
+                Confirm new password
+                <input
+                  id="confirm-password"
+                  name="confirm-password"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  placeholder="Enter your new password again"
+                  className={inputClass}
+                />
+              </label>
+              {error && (
+                <p
+                  role="alert"
+                  className="rounded-xl border border-[#ead8d5] bg-[#faf1f0] px-4 py-3 text-sm text-[#80514c]"
+                >
+                  {error}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="h-12 w-full rounded-xl bg-[#0E4E9F] px-4 text-sm font-medium text-white shadow-sm hover:bg-[#0b4288] disabled:cursor-wait disabled:opacity-60"
+              >
+                {isSubmitting ? "Updating password..." : "Update password"}
+              </button>
+            </form>
+          )}
+
+          <p className="mt-7 text-center text-sm text-[#4A5874]">
+            Remember your password?{" "}
+            <Link
+              href="/login"
+              className="font-semibold text-[#0E4E9F] hover:underline"
+            >
+              Sign in
+            </Link>
+          </p>
+        </div>
+        <p className="text-xs text-[#4A5874]">
+          Private video, thoughtfully protected.
+        </p>
+      </section>
+
+      <aside className="relative hidden overflow-hidden bg-[#0E4E9F] p-12 text-white lg:flex lg:flex-col lg:justify-between">
+        <div
+          aria-hidden="true"
+          className="absolute -right-40 -top-32 h-[500px] w-[500px] rounded-full bg-[#D8EAFD]/20 blur-3xl"
+        />
+        <p className="relative ml-auto rounded-full border border-white/15 px-3 py-1.5 text-xs text-[#D8EAFD]">
+          Secure video infrastructure
+        </p>
+        <div className="relative max-w-lg">
+          <div className="mb-7 grid h-12 w-12 place-items-center rounded-2xl bg-white/10 text-[#D8EAFD]">
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 24 24"
+              fill="none"
+              className="h-6 w-6"
+            >
+              <path
+                d="M12 3 19 6v5c0 4.5-2.7 8-7 10-4.3-2-7-5.5-7-10V6l7-3Z"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinejoin="round"
+              />
+              <path
+                d="m9 12 2 2 4-4"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
+          <h2 className="text-[31px] font-medium leading-[1.28] tracking-[-0.035em]">
+            Your content deserves a calmer, more considered home.
+          </h2>
+          <p className="mt-5 max-w-md text-sm leading-6 text-[#D8EAFD]">
+            Upload, organize, and securely play your videos with the controls
+            your team needs.
+          </p>
+        </div>
+        <div className="relative grid grid-cols-3 gap-3">
+          {[
+            ["Resumable", "Large uploads"],
+            ["Protected", "Video playback"],
+            ["In control", "Security settings"],
+          ].map(([value, label]) => (
+            <div key={label} className="border-t border-white/15 pt-4">
+              <p className="font-semibold">{value}</p>
+              <p className="mt-1 text-[11px] text-[#D8EAFD]">{label}</p>
+            </div>
+          ))}
+        </div>
+      </aside>
+    </main>
+  );
+}

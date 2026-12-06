@@ -34,10 +34,12 @@ export async function processVideo(job: Job<ProcessVideoJob>) {
   const quiet = (p: Promise<void>) => void p.catch(() => {});
 
   try {
-    await videos.updateOne(
-      { _id },
+    const claim = await videos.updateOne(
+      { _id, status: { $in: ["uploaded", "processing"] } },
       { $set: { status: "processing", progress: 0, error: null, updatedAt: new Date() } },
     );
+
+    if (!claim.matchedCount) return;
 
     // 1. download the original (0-5%)
     const input = join(dir, "source");
@@ -107,6 +109,7 @@ export async function processVideo(job: Job<ProcessVideoJob>) {
       {
         $set: {
           status: "ready",
+          transcriptStatus: "processing",
           processingSec: Math.round((Date.now() - t0) / 100) / 10,
           progress: 100,
           durationSec: info.durationSec,

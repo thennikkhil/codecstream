@@ -14,6 +14,9 @@ const schema = z.object({
   BETTER_AUTH_URL: z.string().url(),
   OWNER_EMAIL: z.preprocess(emptyToUndefined, z.string().optional()),
   DEMO_EMAIL: z.preprocess(emptyToUndefined, z.string().optional()),
+  RESEND_API_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+  EMAIL_FROM: z.string().default("CodecStream <onboarding@resend.dev>"),
+
   // 32 random bytes, base64. Must match the worker's value.
   KEY_ENCRYPTION_SECRET: z
     .string()
@@ -23,6 +26,32 @@ const schema = z.object({
     emptyToUndefined,
     z.string().url().transform((v) => v.replace(/\/$/, "")).optional(),
   ),
+}).superRefine((config, ctx) => {
+  if (process.env.NODE_ENV !== "production") return;
+
+  if (!config.RESEND_API_KEY) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["RESEND_API_KEY"],
+      message: "is required in production to send account emails",
+    });
+  }
+  if (!process.env.EMAIL_FROM?.trim()) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["EMAIL_FROM"],
+      message: "must be explicitly configured in production",
+    });
+  }
+  for (const key of ["DASHBOARD_ORIGIN", "BETTER_AUTH_URL"] as const) {
+    if (new URL(config[key]).protocol !== "https:") {
+      ctx.addIssue({
+        code: "custom",
+        path: [key],
+        message: "must use HTTPS in production",
+      });
+    }
+  }
 });
 
 export const env = schema.parse(process.env);

@@ -13,7 +13,7 @@ export interface VideoDoc {
   ownerId: string;
   title: string;
   filename: string;
-  status: "uploading" | "uploaded" | "processing" | "ready" | "failed";
+  status: "uploading" | "uploaded" | "processing" | "ready" | "failed" | "deleting";
   sizeBytes: number;
   createdAt: Date;
   updatedAt: Date;
@@ -36,7 +36,7 @@ export interface VideoDoc {
 
 export const settingsOf = (v: Pick<VideoDoc, "settings">) => ({
   watermark: v.settings?.watermark ?? true,
-  deviceLimit: v.settings?.deviceLimit ?? true,
+  deviceLimit: v.settings?.deviceLimit ?? false,
 });
 
 export interface UploadDoc {

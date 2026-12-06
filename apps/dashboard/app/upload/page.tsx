@@ -196,12 +196,10 @@ export default function UploadPage() {
             </span>
           </div>
 
-          {(snapshot.resumes > 0 || snapshot.resumedParts > 0) && snapshot.status !== "done" && (
+          {snapshot.resumedParts > 0 && snapshot.status !== "done" && (
             <p className="rounded-xl bg-[#EDF4FD] px-4 py-3 text-sm text-[#4A5874]">
-              {snapshot.resumes > 0 ? `Resumed ${snapshot.resumes}×. ` : ""}
-              {snapshot.resumedParts > 0
-                ? `${snapshot.resumedParts} of ${snapshot.totalParts} parts were already stored, so they were skipped.`
-                : ""}
+              {snapshot.resumedParts} of {snapshot.totalParts} parts were
+              already stored, so they were skipped.
             </p>
           )}
 
@@ -235,7 +233,7 @@ export default function UploadPage() {
 
           {snapshot.status === "done" && (
             <p className="rounded-xl bg-[#edf4ef] px-4 py-3 text-sm text-[#486451]">
-              Upload complete. Video id <code>{snapshot.videoId}</code>. Processing starts once the worker is built (Day 4).
+              Upload complete. Your video is queued for processing.
             </p>
           )}
 

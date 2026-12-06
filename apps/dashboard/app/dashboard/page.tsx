@@ -15,6 +15,7 @@ const badgeStyles: Record<VideoDto["status"], string> = {
   uploaded: "bg-[#EDF4FD] text-[#4A5874]",
   processing: "bg-[#f4f0e7] text-[#7a6740]",
   ready: "bg-[#edf4ef] text-[#486451]",
+  deleting: "bg-[#EDF4FD] text-[#4A5874]",
   failed: "bg-[#f6eceb] text-[#89534f]",
 };
 
@@ -203,12 +204,10 @@ export default function LibraryPage() {
                   </div>
                 </div>
               );
-              return video.status === "ready" ? (
+              return (
                 <Link key={video.id} href={`/videos/${video.id}`} className="block rounded-2xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0E4E9F]">
                   {content}
                 </Link>
-              ) : (
-                <div key={video.id}>{content}</div>
               );
             })}
           </div>

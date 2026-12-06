@@ -1,8 +1,11 @@
 import { Router } from "express";
 import { ObjectId } from "mongodb";
+import { z } from "zod";
+import { AbortMultipartUploadCommand, DeleteObjectsCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
+import { s3 } from "../s3";
 import { ObjectIdString } from "@codecstream/shared";
 import { env } from "../env";
-import { settingsOf, videos, type VideoDoc } from "../collections";
+import { chunks, settingsOf, uploads, videos, watchProgress, type VideoDoc } from "../collections";
 import { requireAuth } from "../middleware/requireAuth";
 
 export const videosRouter = Router();
@@ -50,4 +53,68 @@ videosRouter.get("/:id", async (req, res) => {
     return;
   }
   res.json(toDto(v));
+});
+
+const renameBody = z.object({ title: z.string().trim().min(1).max(200) }).strict();
+
+videosRouter.patch("/:id", async (req, res) => {
+  if (!ObjectIdString.safeParse(req.params.id).success) return void res.status(404).json({ error: "not_found" });
+  const body = renameBody.safeParse(req.body);
+  if (!body.success) return void res.status(400).json({ error: "invalid_title" });
+
+  const updated = await videos.findOneAndUpdate(
+    { _id: new ObjectId(req.params.id), ownerId: res.locals.user.id, status: { $ne: "deleting" } },
+    { $set: { title: body.data.title, updatedAt: new Date() } },
+    { returnDocument: "after" },
+  );
+  if (!updated) return void res.status(404).json({ error: "not_found" });
+  res.json(toDto(updated));
+});
+
+videosRouter.delete("/:id", async (req, res) => {
+  if (!ObjectIdString.safeParse(req.params.id).success) return void res.status(404).json({ error: "not_found" });
+  const _id = new ObjectId(req.params.id);
+  const ownerId = res.locals.user.id;
+  // Claim cleanup before the worker can start. A failed cleanup can be retried.
+  const claim = await videos.updateOne(
+    { _id, ownerId, status: { $ne: "processing" }, transcriptStatus: { $ne: "processing" } },
+    { $set: { status: "deleting", updatedAt: new Date() } },
+  );
+  if (!claim.matchedCount) {
+    const processing = await videos.findOne({ _id, ownerId }, { projection: { _id: 1 } });
+    if (processing) return void res.status(409).json({ error: "still_processing" });
+    return void res.status(404).json({ error: "not_found" });
+  }
+
+  const id = _id.toHexString();
+  const Bucket = env.S3_BUCKET;
+  const open = await uploads.findOne({ videoId: _id, status: "in_progress" });
+  if (open) {
+    try {
+      await s3.send(new AbortMultipartUploadCommand({ Bucket, Key: open.s3Key, UploadId: open.s3UploadId }));
+    } catch (error) {
+      if (!(error instanceof Error && error.name === "NoSuchUpload")) throw error;
+    }
+  }
+
+  for (const Prefix of [`originals/${id}/`, `hls/${id}/`]) {
+    let token: string | undefined;
+    do {
+      const page = await s3.send(new ListObjectsV2Command({ Bucket, Prefix, ContinuationToken: token }));
+      const objects = (page.Contents ?? []).map(({ Key }) => ({ Key }));
+      if (objects.length) {
+        const result = await s3.send(new DeleteObjectsCommand({ Bucket, Delete: { Objects: objects, Quiet: true } }));
+        if (result.Errors?.length) throw new Error("S3 could not delete all video files");
+      }
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
+  }
+
+  await Promise.all([
+    uploads.deleteMany({ videoId: _id }),
+    chunks.deleteMany({ videoId: id }),
+    watchProgress.deleteMany({ videoId: id }),
+  ]);
+  await videos.deleteOne({ _id, ownerId, status: "deleting" });
+  res.json({ ok: true });
 });

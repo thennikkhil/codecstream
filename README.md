@@ -19,3 +19,7 @@ Run the API, Redis, and FFmpeg worker on the backend host with `docker compose -
 For each environment, set the API's `DASHBOARD_ORIGIN` and `BETTER_AUTH_URL` to the stable dashboard HTTPS origin clients use for auth. Set the worker's `PUBLIC_APP_URL` to that same dashboard origin before encoding. HLS playlists embed that hostname when they are generated. If the hostname changes, update existing playlists or regenerate them before retiring the previous host.
 
 Set `CDN_BASE_URL` on the API to the CloudFront origin that serves `hls/`. Allow the dashboard origin in S3 CORS for multipart `PUT` requests and in CDN CORS for playback `GET` requests. Check `/api/health` on the deployed dashboard, then sign in, upload a small video, and verify that it reaches Ready and plays.
+
+Production API startup requires HTTPS auth origins and configured Resend credentials and sender address. The legacy account-verification script only updates explicitly listed addresses; in production, also pass `--confirm-production` after reviewing the targets.
+
+Set `OWNER_EMAIL` on the API to the account email that should receive the owner upload limit (8 GiB per file); other accounts can upload up to 200 MiB per file. Create or verify the owner account through the normal email-auth flow—do not put its password in configuration or seed it directly.
