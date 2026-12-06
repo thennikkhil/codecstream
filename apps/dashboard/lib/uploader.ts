@@ -26,7 +26,6 @@ export interface UploadSnapshot {
   parts: PartState[];
   speedBps: number;
   resumedParts: number;
-  resumes: number;
   uploadId?: string;
   videoId?: string;
   error?: string;
@@ -59,8 +58,16 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function friendly(error: ApiError): string {
   switch (error.body.error) {
-    case "file_too_large":
-      return "This file is larger than your upload limit.";
+    case "file_too_large": {
+      const maxBytes =
+        typeof error.body.maxBytes === "number" ? error.body.maxBytes : null;
+      if (maxBytes === null) return "This file is larger than your upload limit.";
+      const maxSize =
+        maxBytes >= 1024 ** 3
+          ? `${maxBytes / 1024 ** 3} GB`
+          : `${maxBytes / 1024 ** 2} MB`;
+      return `This file is larger than your ${maxSize} upload limit.`;
+    }
     case "daily_upload_limit":
       return "You have reached the daily upload limit.";
     case "too_many_active_uploads":
@@ -90,7 +97,6 @@ export class Uploader {
   private urls = new Map<number, { url: string; at: number }>();
   private attempts = new Map<number, number>();
   private resumedParts = 0;
-  private resumes = 0;
   private samples: { t: number; b: number }[] = [];
   private lastEmit = 0;
   private cancelled = false;
@@ -179,7 +185,6 @@ export class Uploader {
 
   resume() {
     if (this.status !== "paused") return;
-    this.resumes++;
     void this.run();
   }
 
@@ -419,7 +424,6 @@ export class Uploader {
       parts,
       speedBps,
       resumedParts: this.resumedParts,
-      resumes: this.resumes,
       uploadId: this.uploadId,
       videoId: this.videoId,
       error: this.error,

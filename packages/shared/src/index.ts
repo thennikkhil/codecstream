@@ -1,5 +1,31 @@
 import { z } from "zod";
 
+export const PASSWORD_POLICY_MESSAGE =
+  "Use at least 8 characters with an uppercase letter, a lowercase letter, a number, and a special character. Underscores and commas aren't allowed.";
+
+export function isValidPassword(password: string): boolean {
+  const hasSpecialCharacter = [...password].some((character) => {
+    const code = character.charCodeAt(0);
+    return (
+      ((code >= 33 && code <= 47) ||
+        (code >= 58 && code <= 64) ||
+        (code >= 91 && code <= 96) ||
+        (code >= 123 && code <= 126)) &&
+      character !== "_" &&
+      character !== ","
+    );
+  });
+
+  return (
+    password.length >= 8 &&
+    /[A-Z]/.test(password) &&
+    /[a-z]/.test(password) &&
+    /\d/.test(password) &&
+    hasSpecialCharacter &&
+    !/[_,]/.test(password)
+  );
+}
+
 export const MeResponse = z.object({
   id: z.string(),
   email: z.string(),

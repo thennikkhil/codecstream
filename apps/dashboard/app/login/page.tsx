@@ -1,24 +1,43 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState, type FormEvent } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { isValidPassword, PASSWORD_POLICY_MESSAGE } from "@codecstream/shared";
 import { Brand } from "@/components/DashboardShell";
 import { authClient } from "@/lib/auth-client";
 
 export default function LoginPage() {
+  return (
+    <Suspense fallback={<main className="min-h-screen bg-[#EAF4FE]" />}>
+      <LoginForm />
+    </Suspense>
+  );
+}
+
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const passwordReset = searchParams.get("reset") === "1";
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setNotice("");
     setIsSubmitting(true);
 
     const formData = new FormData(event.currentTarget);
     const email = String(formData.get("email"));
     const password = String(formData.get("password"));
+    if (mode === "signup" && !isValidPassword(password)) {
+      setError(PASSWORD_POLICY_MESSAGE);
+      setIsSubmitting(false);
+      return;
+    }
 
     try {
       const result =
@@ -27,15 +46,28 @@ export default function LoginPage() {
               email,
               password,
               name: email.split("@")[0],
+              callbackURL: `${window.location.origin}/dashboard`,
             })
-          : await authClient.signIn.email({ email, password });
+          : await authClient.signIn.email({
+              email,
+              password,
+              callbackURL: `${window.location.origin}/dashboard`,
+            });
 
       if (result.error) {
+        if (mode === "signin" && result.error.code === "EMAIL_NOT_VERIFIED") {
+          setNotice("Verify your email first. We've sent you a new link.");
+          return;
+        }
         setError(result.error.message ?? "Something went wrong");
         return;
       }
 
-      router.push("/dashboard");
+      if (mode === "signup") {
+        setNotice("Check your email to verify your account, then sign in.");
+      } else {
+        router.push("/dashboard");
+      }
     } catch (caughtError) {
       setError(
         caughtError instanceof Error
@@ -49,6 +81,7 @@ export default function LoginPage() {
 
   function toggleMode() {
     setError("");
+    setNotice("");
     setMode((currentMode) =>
       currentMode === "signin" ? "signup" : "signin",
     );
@@ -94,10 +127,30 @@ export default function LoginPage() {
                 }
                 minLength={8}
                 required
-                placeholder="At least 8 characters"
+                placeholder={
+                  mode === "signin" ? "Enter your password" : "Create a strong password"
+                }
                 className="mt-2 h-12 w-full rounded-xl border border-[#D7E4F6] bg-[#FAFBFE] px-4 text-sm outline-none placeholder:text-[#8994a9] focus:border-[#0E4E9F] focus:ring-4 focus:ring-[#D8EAFD]"
               />
             </label>
+            {mode === "signup" && (
+              <p className="-mt-3 text-xs leading-5 text-[#4A5874]">
+                Use 8+ characters with uppercase and lowercase letters, a
+                number, and a special character. No underscores or commas.
+              </p>
+            )}
+            {mode === "signin" && (
+              <div className="-mt-2 text-right">
+                <Link href="/forgot-password" className="text-sm font-medium text-[#0E4E9F] hover:underline">
+                  Forgot password?
+                </Link>
+              </div>
+            )}
+            {(notice || passwordReset) && (
+              <p role="status" className="rounded-xl border border-[#D7E4F6] bg-[#FAFBFE] px-4 py-3 text-sm text-[#315577]">
+                {notice || "Password updated. Sign in with your new password."}
+              </p>
+            )}
             {error && (
               <p role="alert" className="rounded-xl border border-[#ead8d5] bg-[#faf1f0] px-4 py-3 text-sm text-[#80514c]">
                 {error}
