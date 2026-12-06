@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { Router } from "express";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -52,7 +53,19 @@ videosRouter.get("/:id", async (req, res) => {
     res.status(404).json({ error: "not_found" });
     return;
   }
-  res.json(toDto(v));
+  res.set("Cache-Control", "private, no-store").json({ ...toDto(v), shareSecret: v.shareSecret ?? null });
+});
+
+videosRouter.put("/:id/sharing", async (req, res) => {
+  if (!ObjectIdString.safeParse(req.params.id).success || typeof req.body?.enabled !== "boolean") {
+    return void res.status(400).json({ error: "invalid_request" });
+  }
+  const filter = { _id: new ObjectId(req.params.id), ownerId: res.locals.user.id, status: "ready" as const };
+  const updated = await videos.findOneAndUpdate(filter, req.body.enabled
+    ? [{ $set: { shareSecret: { $ifNull: ["$shareSecret", randomBytes(32).toString("base64url")] } } }]
+    : { $unset: { shareSecret: "" } }, { returnDocument: "after", projection: { shareSecret: 1 } });
+  if (!updated) return void res.status(404).json({ error: "not_found" });
+  res.set("Cache-Control", "private, no-store").json({ shareSecret: updated.shareSecret ?? null });
 });
 
 const renameBody = z.object({ title: z.string().trim().min(1).max(200) }).strict();
@@ -68,7 +81,7 @@ videosRouter.patch("/:id", async (req, res) => {
     { returnDocument: "after" },
   );
   if (!updated) return void res.status(404).json({ error: "not_found" });
-  res.json(toDto(updated));
+  res.set("Cache-Control", "private, no-store").json({ ...toDto(updated), shareSecret: updated.shareSecret ?? null });
 });
 
 videosRouter.delete("/:id", async (req, res) => {

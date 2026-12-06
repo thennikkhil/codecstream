@@ -15,7 +15,13 @@ interface TokenRes {
   resumeAt: number;
 }
 
-export function Player({ src, videoId }: { src: string; videoId: string }) {
+export function Player({ src, videoId, shareSecret, sharedWatermark, embedded = false }: {
+  src: string;
+  videoId: string;
+  shareSecret?: string;
+  sharedWatermark?: boolean;
+  embedded?: boolean;
+}) {
   const boxRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<Hls | null>(null);
@@ -36,10 +42,12 @@ export function Player({ src, videoId }: { src: string; videoId: string }) {
     let hls: Hls | undefined;
     (async () => {
       try {
-        const t = await api<TokenRes>('POST', `/videos/${videoId}/playback-token`, {
-          deviceId: deviceId(),
-          takeover,
-        });
+        const t = shareSecret
+          ? { token: shareSecret, watermark: sharedWatermark ? 'Shared video' : null, resumeAt: 0 }
+          : await api<TokenRes>('POST', `/videos/${videoId}/playback-token`, {
+              deviceId: deviceId(),
+              takeover,
+            });
         if (dead) return;
         setError('');
         setBlocked(false);
@@ -51,8 +59,10 @@ export function Player({ src, videoId }: { src: string; videoId: string }) {
           startPosition: t.resumeAt > 5 ? t.resumeAt : -1,
           // Playlists and segments come from the CDN. Only the key request carries the token.
           xhrSetup: (xhr, url) => {
-            if (url.includes('/api/keys/'))
-              xhr.setRequestHeader('Authorization', `Bearer ${tokenRef.current}`);
+            const keyUrl = new URL(url, window.location.href);
+            if (keyUrl.origin === window.location.origin && keyUrl.pathname === `/api/keys/${videoId}`) {
+              xhr.setRequestHeader('Authorization', `${shareSecret ? 'Share' : 'Bearer'} ${tokenRef.current}`);
+            }
           },
         });
         hlsRef.current = hls;
@@ -78,6 +88,8 @@ export function Player({ src, videoId }: { src: string; videoId: string }) {
         });
         hls.loadSource(src);
         hls.attachMedia(video);
+
+        if (shareSecret) return;
 
         // Heartbeat: keeps this device's claim alive, saves progress, refreshes the 5-minute token.
         beat = setInterval(async () => {
@@ -113,7 +125,7 @@ export function Player({ src, videoId }: { src: string; videoId: string }) {
       hls?.destroy();
       hlsRef.current = null;
     };
-  }, [src, videoId, takeover]);
+  }, [src, videoId, takeover, shareSecret, sharedWatermark]);
 
   useEffect(() => {
     const h = (e: Event) => {
@@ -128,6 +140,31 @@ export function Player({ src, videoId }: { src: string; videoId: string }) {
     return () => window.removeEventListener('cs-seek', h);
   }, []);
 
+  // The native fullscreen player renders video cues; the inline player uses the overlay below.
+  const watermarkTrack = useRef<TextTrack | null>(null);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || !mark || blocked || typeof VTTCue === 'undefined') return;
+    const track = watermarkTrack.current ??= video.addTextTrack('captions', 'Watermark');
+    const cue = new VTTCue(0, Number.MAX_SAFE_INTEGER, mark.replace(/&/g, '&amp;').replace(/</g, '&lt;'));
+    cue.line = 1;
+    track.addCue(cue);
+    const show = () => { track.mode = 'showing'; };
+    const hide = () => { track.mode = 'disabled'; };
+    const sync = () => { if (document.fullscreenElement === video) show(); else hide(); };
+    sync();
+    document.addEventListener('fullscreenchange', sync);
+    video.addEventListener('webkitbeginfullscreen', show);
+    video.addEventListener('webkitendfullscreen', hide);
+    return () => {
+      document.removeEventListener('fullscreenchange', sync);
+      video.removeEventListener('webkitbeginfullscreen', show);
+      video.removeEventListener('webkitendfullscreen', hide);
+      track.removeCue(cue);
+      hide();
+    };
+  }, [mark, blocked]);
+
   // The watermark drifts to a new spot every few seconds.
   useEffect(() => {
     if (!mark) return;
@@ -140,18 +177,17 @@ export function Player({ src, videoId }: { src: string; videoId: string }) {
 
   return (
     <div className="space-y-2">
-      {/* Fullscreen is on this box, not the <video>, so the watermark stays visible. */}
       <div
         ref={boxRef}
-        className="relative aspect-video w-full overflow-hidden rounded-2xl bg-black shadow-[0_20px_50px_rgba(11,16,34,0.16)]"
+        className={`relative aspect-video w-full overflow-hidden bg-black ${embedded ? 'max-h-[calc(100dvh-3rem)]' : 'rounded-2xl shadow-[0_20px_50px_rgba(11,16,34,0.16)]'} fullscreen:max-h-none`}
       >
         <video
           ref={videoRef}
           controls
           playsInline
-          controlsList="nofullscreen noremoteplayback"
+          controlsList="noremoteplayback"
           disablePictureInPicture
-          className="h-full w-full"
+          className="h-full w-full object-contain"
         />
         {mark && !blocked && (
           <span
@@ -175,7 +211,7 @@ export function Player({ src, videoId }: { src: string; videoId: string }) {
           {error}
         </p>
       )}
-      <div className="flex items-center gap-3 text-sm text-[#4A5874]">
+      <div className="flex flex-wrap items-center gap-3 text-sm text-[#4A5874]">
         {levels.length > 0 && (
           <>
             <label htmlFor="quality">Quality</label>
@@ -200,12 +236,6 @@ export function Player({ src, videoId }: { src: string; videoId: string }) {
             </select>
           </>
         )}
-        <button
-          className="rounded-lg border border-[#D7E4F6] bg-[#FAFBFE] px-3 py-1.5 text-xs"
-          onClick={() => boxRef.current?.requestFullscreen()}
-        >
-          Fullscreen
-        </button>
       </div>
     </div>
   );

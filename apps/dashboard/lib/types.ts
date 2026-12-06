@@ -15,6 +15,7 @@ export interface VideoDto {
   renditions: { name: string; height: number; width: number }[];
   thumbnailUrl: string | null;
   playbackUrl: string | null;
+  shareSecret?: string | null;
 }
 
 export const isBusy = (s: VideoStatus) => s === "uploading" || s === "uploaded" || s === "processing";

@@ -1,3 +1,5 @@
+import { sharedVideo } from "../sharedVideo";
+import { env } from "../env";
 import { Router } from "express";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
@@ -8,6 +10,13 @@ import { signPlaybackToken } from "../playbackToken";
 import { claimDevice } from "../redis";
 
 export const playbackRouter = Router();
+playbackRouter.get("/shared/:id", async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const video = await sharedVideo(req.params.id, req.get("authorization"));
+  if (!video?.masterKey || !env.CDN_BASE_URL) return void res.status(404).json({ error: "unavailable" });
+  res.json({ title: video.title, src: `${env.CDN_BASE_URL}/${video.masterKey}`, watermark: settingsOf(video).watermark });
+});
+
 type U = { id: string; email: string };
 
 const TokenBody = z.object({ deviceId: z.string().min(8).max(64), takeover: z.boolean().optional() });

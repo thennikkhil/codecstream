@@ -56,6 +56,7 @@ function VideoDetails() {
 
   const [draftTitle, setDraftTitle] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [updatingShare, setUpdatingShare] = useState(false);
   const [linkMessage, setLinkMessage] = useState("");
 
   async function rename(event: React.FormEvent<HTMLFormElement>) {
@@ -74,12 +75,31 @@ function VideoDetails() {
     }
   }
 
-  async function copyLink() {
+  const watchUrl = video?.shareSecret
+    ? new URL(`/watch/${video.id}#${video.shareSecret}`, window.location.origin).href
+    : "";
+  const embedCode = `<iframe src="${watchUrl}" title="Video player" style="width:100%;aspect-ratio:16/10;border:0" allowfullscreen></iframe>`;
+
+  async function updateSharing() {
+    if (!video || updatingShare) return;
+    setUpdatingShare(true);
+    setLinkMessage("");
     try {
-      await navigator.clipboard.writeText(new URL(window.location.pathname, window.location.origin).href);
-      setLinkMessage("Link copied.");
+      const { shareSecret } = await api<{ shareSecret: string | null }>("PUT", `/videos/${video.id}/sharing`, { enabled: !video.shareSecret });
+      setVideo(current => current && { ...current, shareSecret });
     } catch {
-      setLinkMessage("Copy the video link from your address bar.");
+      setLinkMessage("Could not update sharing. Try again.");
+    } finally {
+      setUpdatingShare(false);
+    }
+  }
+
+  async function copyShare(value: string, message: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setLinkMessage(message);
+    } catch {
+      setLinkMessage("Select the text above and copy it manually.");
     }
   }
 
@@ -134,8 +154,6 @@ function VideoDetails() {
                     <button type="button" disabled={removing} onClick={() => setDraftTitle(video.title)}
                       className="rounded-lg border border-[#D7E4F6] px-3 py-1.5 text-xs">Rename</button>
                   )}
-                  <button type="button" onClick={copyLink}
-                    className="rounded-lg border border-[#D7E4F6] px-3 py-1.5 text-xs">Copy link</button>
                   <button type="button" onClick={() => {
                     setDeleteError("");
                     deleteDialog.current?.showModal();
@@ -145,7 +163,6 @@ function VideoDetails() {
                   </button>
                   {video.durationSec != null && <span className="text-xs text-[#4A5874]">{fmtDuration(video.durationSec)}</span>}
                 </div>
-                <p role="status" className="text-xs text-[#4A5874]">{linkMessage}</p>
               </div>
             </header>
             <dialog
@@ -197,6 +214,29 @@ function VideoDetails() {
               </div>
               {video.playbackUrl && (
                 <aside>
+                  <section className="mb-6 rounded-2xl border border-[#D7E4F6] bg-[#FAFBFE] p-5">
+                    <h2 className="font-semibold">Share video</h2>
+                    <p className="my-3 text-sm text-[#4A5874]">
+                      {watchUrl ? "Anyone with the link can watch or embed this video." : "Enable sharing to let people watch without signing in."}
+                    </p>
+                    <button type="button" disabled={updatingShare} onClick={updateSharing}
+                      className="rounded-lg border border-[#D7E4F6] px-3 py-2 text-sm disabled:opacity-50">
+                      {watchUrl ? "Disable sharing" : "Enable sharing"}
+                    </button>
+                    {watchUrl && [
+                      { label: "Watch link", value: watchUrl, action: "Copy watch link" },
+                      { label: "HTML embed", value: embedCode, action: "Copy embed code" },
+                    ].map(({ label, value, action }) => (
+                      <div key={label} className="mt-4">
+                        <label className="block text-sm">{label}
+                          <input readOnly value={value} onFocus={event => event.target.select()}
+                            className="mt-1 w-full rounded-lg border border-[#D7E4F6] p-2 text-xs" />
+                        </label>
+                        <button type="button" onClick={() => copyShare(value, label + " copied.")} className="mt-1 py-1 text-sm text-[#0E4E9F]">{action}</button>
+                      </div>
+                    ))}
+                    <p role="status" className="text-sm text-[#4A5874]">{linkMessage}</p>
+                  </section>
                   <SecuritySettings video={video} onChange={setVideo} />
                   <div className="mt-6">
                     <AiPanel videoId={video.id} />

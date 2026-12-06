@@ -11,6 +11,7 @@ export interface RenditionDoc {
 export interface VideoDoc {
   _id: ObjectId;
   ownerId: string;
+  shareSecret?: string;
   title: string;
   filename: string;
   status: "uploading" | "uploaded" | "processing" | "ready" | "failed" | "deleting";

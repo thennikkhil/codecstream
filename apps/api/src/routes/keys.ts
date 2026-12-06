@@ -1,3 +1,4 @@
+import { sharedVideo } from "../sharedVideo";
 import { Router } from "express";
 import { ObjectId } from "mongodb";
 import { ObjectIdString } from "@codecstream/shared";
@@ -12,6 +13,13 @@ export const keysRouter = Router();
 // Needs a valid, unexpired playback token for THIS video, and the token's device must be the active one.
 keysRouter.get("/:videoId", async (req, res) => {
   const deny = (status: number, error: string) => void res.status(status).json({ error });
+  const authorization = req.get("authorization");
+  if (authorization?.startsWith("Share ")) {
+    const video = await sharedVideo(String(req.params.videoId), authorization);
+    if (!video?.keyEnc) return deny(404, "unavailable");
+    res.set({ "Content-Type": "application/octet-stream", "Cache-Control": "private, no-store" });
+    return void res.send(decryptKey(video.keyEnc));
+  }
   const bearer = /^Bearer (.+)$/.exec(req.get("authorization") ?? "")?.[1];
   if (!bearer) return deny(401, "token_required");
   let claims;
