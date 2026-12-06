@@ -73,7 +73,7 @@ dump.rdb
 # Media / video artefacts (CodecStream-specific)
 # ───────────────────────────────────────────────
 uploads/
-brag-output/
+/brag-output/
 tmp/
 temp/
 *.mp4
