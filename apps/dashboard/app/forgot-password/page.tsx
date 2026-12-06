@@ -45,7 +45,7 @@ export default function ForgotPasswordPage() {
           <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#0E4E9F]">
             Account recovery
           </p>
-          <h1 className="mt-3 text-3xl font-semibold tracking-[-0.04em] text-[#0B1022]">
+          <h1 className="mt-3 text-3xl font-semibold tracking-[-0.04em] text-[#0B1022] sm:text-4xl">
             Forgot your password?
           </h1>
           <p className="mt-2 text-sm leading-6 text-[#4A5874]">

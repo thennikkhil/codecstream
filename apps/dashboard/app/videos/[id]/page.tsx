@@ -132,7 +132,7 @@ function VideoDetails() {
             <header className="mt-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
               <div className="min-w-0">
                 {draftTitle === null ? (
-                  <h1 className="break-words text-2xl font-semibold tracking-[-0.035em] text-[#0B1022] sm:text-[30px]">{video.title}</h1>
+                  <h1 className="break-words text-2xl font-semibold tracking-[-0.035em] text-[#0B1022] sm:text-3xl sm:text-4xl">{video.title}</h1>
                 ) : (
                   <form onSubmit={rename} className="flex flex-wrap items-center gap-2">
                     <label className="sr-only" htmlFor="video-title">Video title</label>

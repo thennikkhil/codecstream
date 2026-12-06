@@ -20,10 +20,16 @@ export interface VideoDto {
 
 export const isBusy = (s: VideoStatus) => s === "uploading" || s === "uploaded" || s === "processing";
 
+export function fmtBytes(bytes: number) {
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
+  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
+  return `${Math.max(0, Math.round(bytes / 1024))} KB`;
+}
+
 export function fmtDuration(sec: number | null) {
   if (sec == null) return "";
-  const m = Math.floor(sec / 60);
-  const s = Math.round(sec % 60);
+  const m = Math.floor(Math.round(sec) / 60);
+  const s = Math.round(sec) % 60;
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 

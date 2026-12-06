@@ -7,13 +7,9 @@ import { authClient } from "@/lib/auth-client";
 import { DashboardShell } from "@/components/DashboardShell";
 import { Uploader, type UploadSnapshot } from "@/lib/uploader";
 
-const EXTENSIONS = ["mp4", "mov", "mkv", "webm"];
+import { fmtBytes } from "@/lib/types";
 
-function fmtBytes(bytes: number) {
-  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
-  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`;
-  return `${Math.max(0, Math.round(bytes / 1024))} KB`;
-}
+const EXTENSIONS = ["mp4", "mov", "mkv", "webm"];
 
 function fmtEta(seconds: number) {
   if (!Number.isFinite(seconds) || seconds <= 0) return "";
@@ -98,7 +94,7 @@ export default function UploadPage() {
       <header className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
         <div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#4A5874]">New video</p>
-          <h1 className="text-[30px] font-semibold tracking-[-0.035em] text-[#0B1022] sm:text-[36px]">
+          <h1 className="text-3xl font-semibold tracking-[-0.035em] text-[#0B1022] sm:text-4xl">
             {file && snapshot && snapshot.status !== "idle" ? "Uploading video" : "Upload a video"}
           </h1>
           <p className="mt-2 text-sm leading-6 text-[#4A5874]">Large files are uploaded in secure, resumable parts.</p>
