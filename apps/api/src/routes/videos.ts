@@ -36,7 +36,11 @@ function toDto(v: VideoDoc) {
 // GET /videos  -> the library (polled by the dashboard while anything is processing)
 videosRouter.get("/", async (_req, res) => {
   const user = res.locals.user as { id: string };
-  const list = await videos.find({ ownerId: user.id }).sort({ createdAt: -1 }).limit(100).toArray();
+  const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const list = await videos.find({
+    ownerId: user.id,
+    $or: [{ status: { $ne: "uploading" } }, { createdAt: { $gte: cutoff } }],
+  }).sort({ createdAt: -1 }).limit(100).toArray();
   res.json({ videos: list.map(toDto) });
 });
 

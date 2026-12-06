@@ -6,14 +6,16 @@ import { useRouter } from "next/navigation";
 import { DashboardShell } from "@/components/DashboardShell";
 import { authClient } from "@/lib/auth-client";
 import { api } from "@/lib/api";
-import { fmtDuration, isBusy, statusBadge, type VideoDto } from "@/lib/types";
+import { fmtBytes, fmtDuration, isBusy, statusBadge, type VideoDto } from "@/lib/types";
 
 type VideoFilter = "all" | "ready" | "processing";
+
+const cardDate = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "short", year: "numeric" });
 
 const badgeStyles: Record<VideoDto["status"], string> = {
   uploading: "bg-[#D8EAFD] text-[#0E4E9F]",
   uploaded: "bg-[#EDF4FD] text-[#4A5874]",
-  processing: "bg-[#f4f0e7] text-[#7a6740]",
+  processing: "bg-[#D8EAFD] text-[#0E4E9F]",
   ready: "bg-[#edf4ef] text-[#486451]",
   deleting: "bg-[#EDF4FD] text-[#4A5874]",
   failed: "bg-[#f6eceb] text-[#89534f]",
@@ -70,50 +72,48 @@ export default function LibraryPage() {
       <main className="mx-auto w-full max-w-[1180px] px-5 pb-28 pt-10 sm:px-8 sm:pt-14">
         <header className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
           <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#4A5874]">
-              Workspace
-            </p>
-            <h1 className="text-[30px] font-semibold tracking-[-0.035em] text-[#0B1022] sm:text-[36px]">
+            <h1 className="text-3xl font-semibold tracking-[-0.035em] text-[#0B1022] sm:text-4xl">
               Video library
             </h1>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-[#4A5874]">
-              Manage, protect, and monitor all of your video content.
-            </p>
           </div>
-          <Link
-            href="/upload"
-            className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#0E4E9F] px-4 text-sm font-medium text-white shadow-sm hover:bg-[#0b4288]"
-          >
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-4 w-4">
-              <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-            Upload video
-          </Link>
+          {Boolean(videos?.length) && (
+            <Link
+              href="/upload"
+              className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#0E4E9F] px-4 text-sm font-medium text-white shadow-sm hover:bg-[#0b4288]"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-4 w-4">
+                <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+              Upload video
+            </Link>
+          )}
         </header>
 
-        <div className="mt-9 flex items-center justify-between border-b border-[#D7E4F6]">
-          <div className="flex gap-6" role="tablist" aria-label="Filter videos">
-            {filters.map(({ key, label }) => (
-              <button
-                key={key}
-                type="button"
-                role="tab"
-                aria-selected={filter === key}
-                onClick={() => setFilter(key)}
-                className={`border-b-2 pb-3 text-sm font-medium transition ${
-                  filter === key
-                    ? "border-[#0E4E9F] text-[#0B1022]"
-                    : "border-transparent text-[#4A5874] hover:text-[#0B1022]"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+        {Boolean(videos?.length) && (
+          <div className="mt-9 flex items-center justify-between border-b border-[#D7E4F6]">
+            <div className="flex gap-6" role="tablist" aria-label="Filter videos">
+              {filters.map(({ key, label }) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={filter === key}
+                  onClick={() => setFilter(key)}
+                  className={`border-b-2 pb-3 text-sm font-medium transition ${
+                    filter === key
+                      ? "border-[#0E4E9F] text-[#0B1022]"
+                      : "border-transparent text-[#4A5874] hover:text-[#0B1022]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="hidden pb-3 text-xs text-[#4A5874] sm:block">
+              {shown?.length ?? 0} videos
+            </p>
           </div>
-          <p className="hidden pb-3 text-xs text-[#4A5874] sm:block">
-            {shown?.length ?? 0} videos
-          </p>
-        </div>
+        )}
 
         {error && (
           <p role="alert" className="mt-5 rounded-xl border border-[#ead8d5] bg-[#faf1f0] px-4 py-3 text-sm text-[#80514c]">
@@ -130,17 +130,18 @@ export default function LibraryPage() {
               </svg>
             </div>
             <h2 className="mt-4 font-semibold text-[#0B1022]">
-              {filter === "all" ? "No videos yet" : "No videos in this view"}
+              {videos.length ? "No videos in this view" : "No videos yet"}
             </h2>
-            <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-[#4A5874]">
-              Upload a video to begin secure processing and playback.
-            </p>
-            <Link
-              href="/upload"
-              className="mt-5 inline-flex h-10 items-center justify-center rounded-xl bg-[#0E4E9F] px-4 text-sm font-medium text-white hover:bg-[#0b4288]"
-            >
-              Upload video
-            </Link>
+            {videos.length ? (
+              <button type="button" onClick={() => setFilter("all")} className="mt-4 text-sm font-medium text-[#0E4E9F]">View all videos</button>
+            ) : (
+              <Link
+                href="/upload"
+                className="mt-5 inline-flex h-10 items-center justify-center rounded-xl bg-[#0E4E9F] px-4 text-sm font-medium text-white hover:bg-[#0b4288]"
+              >
+                Upload video
+              </Link>
+            )}
           </div>
         )}
 
@@ -180,27 +181,25 @@ export default function LibraryPage() {
                       </>
                     )}
                     <span className={`absolute left-3 top-3 inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium ${badgeStyles[video.status]}`}>
-                      {badge.text}
+                      {video.status === "processing" ? "Processing" : badge.text}
                     </span>
-                    {video.durationSec != null && (
-                      <span className="absolute bottom-3 right-3 rounded-md bg-[#0B1022]/75 px-1.5 py-0.5 text-[10px] font-medium text-white">
-                        {fmtDuration(video.durationSec)}
-                      </span>
-                    )}
                   </div>
-                  {(video.status === "processing" || video.status === "uploading" || video.status === "uploaded") && (
-                    <div className="h-1 overflow-hidden bg-[#D7E4F6]">
-                      <div className="h-full bg-[#0E4E9F] transition-all" style={{ width: `${video.progress}%` }} />
-                    </div>
-                  )}
                   <div className="p-4">
                     <h2 className="truncate text-sm font-semibold tracking-[-0.01em] text-[#0B1022]">
                       {video.title}
                     </h2>
                     {video.error && <p className="mt-2 text-xs text-[#89534f]">{video.error}</p>}
                     <p className="mt-2 text-xs text-[#4A5874]">
-                      {video.status === "ready" ? "Ready to play" : "Video status"}
+                      {fmtBytes(video.sizeBytes)} · {video.durationSec != null && `${fmtDuration(video.durationSec)} · `}
+                      <time dateTime={video.createdAt}>{cardDate.format(new Date(video.createdAt))}</time>
                     </p>
+                    {video.status === "processing" && (
+                      <div className="mt-3 flex items-center gap-3">
+                        <progress aria-label="Encoding progress" value={video.progress} max={100}
+                          className="h-1 flex-1 overflow-hidden rounded-full [&::-webkit-progress-bar]:bg-[#D7E4F6] [&::-webkit-progress-value]:bg-[#0E4E9F] [&::-moz-progress-bar]:bg-[#0E4E9F]" />
+                        <span className="text-xs tabular-nums text-[#0E4E9F]">{video.progress}%</span>
+                      </div>
+                    )}
                   </div>
                 </div>
               );
