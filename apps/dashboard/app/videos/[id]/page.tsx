@@ -49,6 +49,52 @@ function VideoDetails() {
     };
   }, [session, id, busy]);
 
+  const [removing, setRemoving] = useState(false);
+
+  const [draftTitle, setDraftTitle] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [linkMessage, setLinkMessage] = useState("");
+
+  async function rename(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!video || !draftTitle?.trim() || saving) return;
+    setSaving(true);
+    setError("");
+    try {
+      const updated = await api<VideoDto>("PATCH", `/videos/${video.id}`, { title: draftTitle.trim() });
+      setVideo(updated);
+      setDraftTitle(null);
+    } catch {
+      setError("Could not rename this video. Try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function copyLink() {
+    try {
+      await navigator.clipboard.writeText(new URL(window.location.pathname, window.location.origin).href);
+      setLinkMessage("Link copied.");
+    } catch {
+      setLinkMessage("Copy the video link from your address bar.");
+    }
+  }
+
+  async function remove() {
+    if (!video || removing || !window.confirm("Delete this video? This cannot be undone.")) return;
+    setRemoving(true);
+    setError("");
+    try {
+      await api("DELETE", `/videos/${video.id}`);
+      router.push("/dashboard");
+    } catch (e) {
+      setError(e instanceof ApiError && e.status === 409
+        ? "Wait until processing finishes, then delete."
+        : "Could not delete this video.");
+      setRemoving(false);
+    }
+  }
+
   const badge = video ? statusBadge(video) : null;
 
   return (
@@ -61,14 +107,39 @@ function VideoDetails() {
         {video && badge && (
           <>
             <header className="mt-5 flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-              <div>
-                <h1 className="text-2xl font-semibold tracking-[-0.035em] text-[#0B1022] sm:text-[30px]">{video.title}</h1>
-                <div className="mt-3 flex items-center gap-3">
+              <div className="min-w-0">
+                {draftTitle === null ? (
+                  <h1 className="break-words text-2xl font-semibold tracking-[-0.035em] text-[#0B1022] sm:text-[30px]">{video.title}</h1>
+                ) : (
+                  <form onSubmit={rename} className="flex flex-wrap items-center gap-2">
+                    <label className="sr-only" htmlFor="video-title">Video title</label>
+                    <input id="video-title" autoFocus required maxLength={200} value={draftTitle}
+                      disabled={saving} onChange={(event) => setDraftTitle(event.target.value)}
+                      className="min-w-0 max-w-full rounded-lg border border-[#D7E4F6] bg-white px-3 py-2 text-sm" />
+                    <button type="submit" disabled={saving || !draftTitle.trim() || draftTitle.trim().length > 200}
+                      className="rounded-lg bg-[#0E4E9F] px-3 py-2 text-xs text-white disabled:opacity-50">
+                      {saving ? "Saving…" : "Save"}
+                    </button>
+                    <button type="button" disabled={saving} onClick={() => setDraftTitle(null)} className="px-2 py-2 text-xs">Cancel</button>
+                  </form>
+                )}
+                <div className="mt-3 flex flex-wrap items-center gap-3">
                   <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${video.status === "ready" ? "bg-[#edf4ef] text-[#486451]" : "bg-[#EDF4FD] text-[#4A5874]"}`}>
                     {badge.text}
                   </span>
+                  {draftTitle === null && video.status !== "deleting" && (
+                    <button type="button" disabled={removing} onClick={() => setDraftTitle(video.title)}
+                      className="rounded-lg border border-[#D7E4F6] px-3 py-1.5 text-xs">Rename</button>
+                  )}
+                  <button type="button" onClick={copyLink}
+                    className="rounded-lg border border-[#D7E4F6] px-3 py-1.5 text-xs">Copy link</button>
+                  <button type="button" onClick={remove} disabled={removing || saving}
+                    className="rounded-lg border border-[#ead8d5] px-3 py-1.5 text-xs text-[#80514c] hover:bg-[#faf1f0] disabled:opacity-50">
+                    {removing ? "Deleting…" : "Delete"}
+                  </button>
                   {video.durationSec != null && <span className="text-xs text-[#4A5874]">{fmtDuration(video.durationSec)}</span>}
                 </div>
+                <p role="status" className="text-xs text-[#4A5874]">{linkMessage}</p>
               </div>
             </header>
             <div className="mt-8 grid gap-6 xl:grid-cols-[1fr_350px]">

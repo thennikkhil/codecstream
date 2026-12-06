@@ -8,11 +8,11 @@ export function SecuritySettings({ video, onChange }: { video: VideoDto; onChang
     await api("PATCH", `/videos/${video.id}/settings`, settings);
     onChange({ ...video, settings });
   }
-  const row = (k: "watermark" | "deviceLimit", title: string, text: string) => (
+  const row = (k: "watermark" | "deviceLimit", title: string, text?: string) => (
     <label className="flex cursor-pointer items-center gap-4 py-4">
       <span className="flex-1">
         <span className="block text-sm font-medium text-[#0B1022]">{title}</span>
-        <span className="mt-1 block text-[11px] text-[#4A5874]">{text}</span>
+        {text && <span className="mt-1 block text-[11px] text-[#4A5874]">{text}</span>}
       </span>
       <span className="relative inline-flex shrink-0 items-center">
         <input
@@ -39,7 +39,7 @@ export function SecuritySettings({ video, onChange }: { video: VideoDto; onChang
       <p className="mt-2 text-xs leading-5 text-[#4A5874]">Changes apply the next time the video is opened.</p>
       <div className="mt-5 divide-y divide-[#D7E4F6] border-y border-[#D7E4F6]">
         {row("watermark", "Viewer watermark", "Shows a moving viewer watermark during playback")}
-        {row("deviceLimit", "One-device limit", "Allow one device at a time")}
+        {row("deviceLimit", "Limit to one device at a time")}
       </div>
     </section>
   );

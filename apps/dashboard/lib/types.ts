@@ -1,4 +1,4 @@
-export type VideoStatus = "uploading" | "uploaded" | "processing" | "ready" | "failed";
+export type VideoStatus = "uploading" | "uploaded" | "processing" | "ready" | "failed" | "deleting";
 
 export interface VideoDto {
   id: string;
@@ -36,6 +36,8 @@ export function statusBadge(v: Pick<VideoDto, "status" | "progress">) {
       return { text: `Processing ${v.progress}%`, cls: "bg-blue-600" };
     case "ready":
       return { text: "Ready", cls: "bg-green-600" };
+    case "deleting":
+      return { text: "Deleting", cls: "bg-gray-600" };
     case "failed":
       return { text: "Failed", cls: "bg-red-600" };
   }

@@ -18,7 +18,7 @@ worker.on("failed", async (job, err) => {
   const lastAttempt = err instanceof UnrecoverableError || job.attemptsMade >= (job.opts.attempts ?? 1);
   if (lastAttempt) {
     await videos.updateOne(
-      { _id: new ObjectId(job.data.videoId) },
+      { _id: new ObjectId(job.data.videoId), status: { $ne: "deleting" } },
       { $set: { status: "failed", error: err.message.slice(0, 300), updatedAt: new Date() } },
     );
   }
