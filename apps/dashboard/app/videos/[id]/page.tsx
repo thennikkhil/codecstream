@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { DashboardShell } from "@/components/DashboardShell";
@@ -49,6 +49,8 @@ function VideoDetails() {
     };
   }, [session, id, busy]);
 
+  const deleteDialog = useRef<HTMLDialogElement>(null);
+  const [deleteError, setDeleteError] = useState("");
   const [removing, setRemoving] = useState(false);
 
   const [draftTitle, setDraftTitle] = useState<string | null>(null);
@@ -81,14 +83,14 @@ function VideoDetails() {
   }
 
   async function remove() {
-    if (!video || removing || !window.confirm("Delete this video? This cannot be undone.")) return;
+    if (!video || removing) return;
     setRemoving(true);
-    setError("");
+    setDeleteError("");
     try {
       await api("DELETE", `/videos/${video.id}`);
       router.push("/dashboard");
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 409
+      setDeleteError(e instanceof ApiError && e.status === 409
         ? "Wait until processing finishes, then delete."
         : "Could not delete this video.");
       setRemoving(false);
@@ -133,7 +135,10 @@ function VideoDetails() {
                   )}
                   <button type="button" onClick={copyLink}
                     className="rounded-lg border border-[#D7E4F6] px-3 py-1.5 text-xs">Copy link</button>
-                  <button type="button" onClick={remove} disabled={removing || saving}
+                  <button type="button" onClick={() => {
+                    setDeleteError("");
+                    deleteDialog.current?.showModal();
+                  }} disabled={removing || saving}
                     className="rounded-lg border border-[#ead8d5] px-3 py-1.5 text-xs text-[#80514c] hover:bg-[#faf1f0] disabled:opacity-50">
                     {removing ? "Deleting…" : "Delete"}
                   </button>
@@ -142,6 +147,29 @@ function VideoDetails() {
                 <p role="status" className="text-xs text-[#4A5874]">{linkMessage}</p>
               </div>
             </header>
+            <dialog
+              ref={deleteDialog}
+              aria-labelledby="delete-heading"
+              aria-describedby="delete-description"
+              onCancel={(event) => { if (removing) event.preventDefault(); }}
+              className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[#D7E4F6] bg-[#FAFBFE] p-6 text-[#0B1022] shadow-2xl backdrop:bg-[#0B1022]/50"
+            >
+              <h2 id="delete-heading" className="text-xl font-semibold">Delete video?</h2>
+              <p id="delete-description" className="mt-2 break-words text-sm leading-6 text-[#4A5874]">
+                “{video.title}” will be permanently deleted. This cannot be undone.
+              </p>
+              {deleteError && <p role="alert" className="mt-3 text-sm text-[#80514c]">{deleteError}</p>}
+              <div className="mt-6 flex flex-wrap justify-end gap-2">
+                <button type="button" autoFocus disabled={removing} onClick={() => deleteDialog.current?.close()}
+                  className="rounded-lg border border-[#D7E4F6] px-4 py-2 text-sm font-medium disabled:opacity-50">
+                  Cancel
+                </button>
+                <button type="button" disabled={removing} onClick={remove}
+                  className="rounded-lg bg-[#973d36] px-4 py-2 text-sm font-medium text-white hover:bg-[#80332d] disabled:opacity-50">
+                  {removing ? "Deleting…" : "Delete video"}
+                </button>
+              </div>
+            </dialog>
             <div className="mt-8 grid gap-6 xl:grid-cols-[1fr_350px]">
               <div className="min-w-0">
                 {video.playbackUrl ? (
