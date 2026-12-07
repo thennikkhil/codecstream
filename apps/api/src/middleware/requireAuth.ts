@@ -14,6 +14,9 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 
   const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
   if (!session) return res.status(401).json({ error: 'unauthorized' });
+  if (env.DEMO_EMAIL && session.user.email.toLowerCase() === env.DEMO_EMAIL.toLowerCase()) {
+    return res.status(403).json({ error: 'demo_account_retired' });
+  }
   res.locals.user = session.user;
   res.set("Cache-Control", "private, no-store");
   next();

@@ -1,0 +1,41 @@
+name: codecstream-release-test
+
+services:
+  mongo:
+    image: mongo:7
+    command: ["mongod", "--port", "27029", "--replSet", "codecTest", "--bind_ip_all"]
+    ports:
+      - "127.0.0.1:27029:27029"
+    tmpfs:
+      - /data/db
+      - /data/configdb
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --port
+        - "27029"
+        - --quiet
+        - --eval
+        - >-
+          try { rs.status(); }
+          catch (error) {
+            if (error.code !== 94) throw error;
+            rs.initiate({_id: "codecTest", members: [{_id: 0, host: "localhost:27029"}]});
+          }
+          quit(db.hello().isWritablePrimary ? 0 : 1);
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:26379:6379"
+    tmpfs:
+      - /data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 5s
+      retries: 30

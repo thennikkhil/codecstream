@@ -1,27 +1,16 @@
-"use client";
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { authClient } from "@/lib/auth-client";
+import Link from "next/link";
+import { redirect } from "next/navigation";
 
-// Signs into the shared, capped demo account. These values are public on purpose.
 export default function DemoPage() {
-  const router = useRouter();
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    (async () => {
-      const { error } = await authClient.signIn.email({
-        email: process.env.NEXT_PUBLIC_DEMO_EMAIL ?? "",
-        password: process.env.NEXT_PUBLIC_DEMO_PASSWORD ?? "",
-      });
-      if (error) setError(error.message ?? "Demo sign-in failed");
-      else router.replace("/dashboard");
-    })();
-  }, [router]);
-
+  const watchPath = process.env.DEMO_WATCH_PATH;
+  if (watchPath && /^\/watch\/[a-f0-9]{24}#[A-Za-z0-9_-]{43}$/.test(watchPath)) {
+    redirect(watchPath);
+  }
   return (
-    <main className="mx-auto mt-24 max-w-sm p-4 text-center">
-      {error ? <p className="text-red-500">{error}</p> : <p className="opacity-70">Signing you into the demo…</p>}
+    <main className="mx-auto w-full max-w-md p-6">
+      <h1 className="text-2xl font-semibold">Video demo</h1>
+      <p className="my-4">The demo video is currently unavailable.</p>
+      <Link className="text-[#0E4E9F]" href="/login">Sign in to your library</Link>
     </main>
   );
 }
