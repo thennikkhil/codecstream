@@ -6,12 +6,14 @@ export interface RenditionDoc {
   height: number;
   width: number;
   bandwidth: number;
+  keyEnc?: string;
 }
 
 export interface VideoDoc {
   _id: ObjectId;
   ownerId: string;
   shareSecret?: string;
+  share?: { nonce: string; expiresAt: Date };
   title: string;
   filename: string;
   status: "uploading" | "uploaded" | "processing" | "ready" | "failed" | "deleting";
@@ -26,6 +28,7 @@ export interface VideoDoc {
   renditions?: RenditionDoc[];
   masterKey?: string;
   thumbnailKey?: string;
+  customThumbnailKey?: string;
   keyEnc?: string; // AES-128 video key, encrypted with KEY_ENCRYPTION_SECRET. Never returned to clients.
   error?: string | null;
   processedAt?: Date;
@@ -48,6 +51,7 @@ export interface UploadDoc {
   s3UploadId: string;
   contentType: string;
   size: number;
+  quotaReserved?: boolean;
   partSize: number;
   totalParts: number;
   status: "in_progress" | "completed" | "aborted";

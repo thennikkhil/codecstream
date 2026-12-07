@@ -115,3 +115,4 @@ coverage/
 *.tgz
 .cache/
 .turbo/
+/test-index.html

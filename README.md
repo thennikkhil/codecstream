@@ -23,3 +23,41 @@ Set `CDN_BASE_URL` on the API to the CloudFront origin that serves `hls/`. Allow
 Production API startup requires HTTPS auth origins and configured Resend credentials and sender address. The legacy account-verification script only updates explicitly listed addresses; in production, also pass `--confirm-production` after reviewing the targets.
 
 Set `OWNER_EMAIL` on the API to the account email that should receive the owner upload limit (8 GiB per file); other accounts can upload up to 200 MiB per file. Create or verify the owner account through the normal email-auth flow—do not put its password in configuration or seed it directly.
+
+## Interview demo and release checks
+
+To publish a demo, enable sharing on a prepared video and set the dashboard's
+`DEMO_WATCH_PATH` to its relative `/watch/<video-id>#<share-secret>` path before building.
+The public `/demo` page opens that viewer. Disabling sharing invalidates the link and
+iframe for future key requests. Keep real embed test pages and share URLs out of Git.
+New watch links expire after 30 days. To replace a demo link, disable sharing, enable it
+again, set the new `DEMO_WATCH_PATH`, and rebuild the dashboard. Existing links from
+before expiration support keep working until the owner disables sharing.
+Remove the old `NEXT_PUBLIC_DEMO_PASSWORD` and `NEXT_PUBLIC_DEMO_EMAIL` from deployment
+settings. Keep the retired account address in the API's `DEMO_EMAIL` to deny existing
+sessions access to private API routes. The signed-in device limit applies to owner playback.
+
+Upload admission uses MongoDB transactions and requires a replica set (including Atlas)
+or a sharded cluster. Deploy the key-serving API before the worker. Existing playlists
+keep their original key endpoint. New encodes use independent keys for each rendition
+and sequence-based IVs for each segment. The worker defaults to a two-hour source limit
+and a one-hour cumulative rendition encoding budget per attempt. Interrupted transcription
+can resume without encoding the video again. Superseded terminal jobs are reconciled on
+the API recovery loop. Configure the HTTPS API hostname (`API_HOST`) before starting
+the production Caddy service.
+
+The release workflow runs type checks, dashboard lint, the production build, and the
+release regression suite. With FFmpeg and Docker Compose installed, run the same suite
+from the repository root:
+
+```sh
+docker compose -f compose.release-test.yml up -d --wait --wait-timeout 90
+pnpm --filter api exec tsx --test tests/release.test.mjs
+docker compose -f compose.release-test.yml down
+```
+
+Compose starts a disposable MongoDB replica set (`codecTest`) on `127.0.0.1:27029`
+and Redis on `127.0.0.1:26379`. The suite supplies its own environment variables.
+
+Before promoting a release, verify email delivery and run one upload through encoding,
+transcription, anonymous embed playback, revocation, and deletion on staging.

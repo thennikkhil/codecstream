@@ -8,13 +8,19 @@ import { settingsOf, videos, watchProgress } from "../collections";
 import { requireAuth } from "../middleware/requireAuth";
 import { signPlaybackToken } from "../playbackToken";
 import { claimDevice } from "../redis";
+import { videoThumbnail } from "../videoThumbnail";
 
 export const playbackRouter = Router();
 playbackRouter.get("/shared/:id", async (req, res) => {
   res.set("Cache-Control", "private, no-store");
   const video = await sharedVideo(req.params.id, req.get("authorization"));
   if (!video?.masterKey || !env.CDN_BASE_URL) return void res.status(404).json({ error: "unavailable" });
-  res.json({ title: video.title, src: `${env.CDN_BASE_URL}/${video.masterKey}`, watermark: settingsOf(video).watermark });
+  res.json({
+    title: video.title,
+    src: `${env.CDN_BASE_URL}/${video.masterKey}`,
+    watermark: settingsOf(video).watermark,
+    thumbnailUrl: videoThumbnail(video).thumbnailUrl,
+  });
 });
 
 type U = { id: string; email: string };

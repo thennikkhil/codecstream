@@ -54,6 +54,9 @@ export const PartsBody = z.object({
 
 export const ObjectIdString = z.string().regex(/^[a-f0-9]{24}$/);
 
+export const THUMBNAIL_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+export const MAX_THUMBNAIL_BYTES = 4 * 1024 * 1024;
+
 // ---- processing queue (shared by the API and the worker) ----
 
 export const PROCESS_QUEUE = "process-video";

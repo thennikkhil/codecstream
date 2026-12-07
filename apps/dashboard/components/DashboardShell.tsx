@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import type { ReactNode } from "react";
@@ -13,11 +14,9 @@ const navigation = [
 export function Brand({ light = false }: { light?: boolean }) {
   return (
     <Link href="/dashboard" className="inline-flex items-center gap-2.5" aria-label="CodecStream home">
-      <span className={`grid h-8 w-8 place-items-center rounded-[10px] ${light ? "bg-[#FAFBFE] text-[#0B1022]" : "bg-[#0E4E9F] text-white"}`}>
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-4 w-4">
-          <path d="M5 6.5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-11Z" stroke="currentColor" strokeWidth="1.8" />
-          <path d="m10 9 5 3-5 3V9Z" fill="currentColor" />
-        </svg>
+      <span className="relative size-9 shrink-0 overflow-hidden rounded-[10px] bg-white">
+        <Image src="/icon.png" alt="" width={50} height={50} unoptimized
+          className="absolute left-1/2 top-1/2 size-[50px] max-w-none -translate-x-1/2 -translate-y-1/2" />
       </span>
       <span className={`text-[17px] font-semibold tracking-[-0.02em] ${light ? "text-white" : "text-[#0B1022]"}`}>CodecStream</span>
     </Link>

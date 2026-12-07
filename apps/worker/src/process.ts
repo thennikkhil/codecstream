@@ -29,7 +29,7 @@ export async function processVideo(job: Job<ProcessVideoJob>) {
     lastWrite = now;
     const value = Math.min(99, Math.round(p)); // 100 only once the video is Ready
     await job.updateProgress(value);
-    await videos.updateOne({ _id }, { $set: { progress: value, updatedAt: new Date() } });
+    await videos.updateOne({ _id, status: "processing" }, { $set: { progress: value, updatedAt: new Date() } });
   };
   const quiet = (p: Promise<void>) => void p.catch(() => {});
 
@@ -39,7 +39,15 @@ export async function processVideo(job: Job<ProcessVideoJob>) {
       { $set: { status: "processing", progress: 0, error: null, updatedAt: new Date() } },
     );
 
-    if (!claim.matchedCount) return;
+    if (!claim.matchedCount) {
+      const interrupted = await videos.findOne({ _id, status: "ready", transcriptStatus: "processing" });
+      if (interrupted) {
+        const input = join(dir, "source");
+        await downloadToFile(s3Key, input);
+        await runAiStage({ videoId, input, dir });
+      }
+      return;
+    }
 
     // 1. download the original (0-5%)
     const input = join(dir, "source");
@@ -54,22 +62,27 @@ export async function processVideo(job: Job<ProcessVideoJob>) {
       throw new UnrecoverableError(`Not a readable video: ${e instanceof Error ? e.message : e}`);
     }
 
-    // 3. per-video AES-128 key and IV. The key info file tells FFmpeg what URL to
-    //    write into the playlist and which local file holds the key.
-    const key = randomBytes(16);
-    const iv = randomBytes(16).toString("hex");
-    const keyFile = join(dir, "enc.key");
-    const keyInfo = join(dir, "enc.keyinfo");
-    await writeFile(keyFile, key);
-    await writeFile(keyInfo, `${env.PUBLIC_APP_URL}/api/keys/${videoId}\n${keyFile}\n${iv}\n`);
+    if (info.durationSec > env.MAX_VIDEO_SECONDS) {
+      throw new UnrecoverableError(`Video exceeds the ${env.MAX_VIDEO_SECONDS}-second duration limit`);
+    }
 
-    // 4. the ladder, one rendition at a time (5-85%)
+    // Independent rendition keys allow HLS to use the segment sequence as its IV.
+    const encryptedKeys = new Map<string, string>();
     const ladder = pickLadder(info.height);
     const outRoot = join(dir, "out");
     for (const [i, r] of ladder.entries()) {
       const outDir = join(outRoot, r.name);
       await mkdir(outDir, { recursive: true });
+      const key = randomBytes(16);
+      encryptedKeys.set(r.name, encryptKey(key));
+      const keyFile = join(dir, r.name + ".key");
+      const keyInfo = keyFile + ".info";
+      await writeFile(keyFile, key, { mode: 0o600 });
+      await writeFile(keyInfo, `${env.PUBLIC_APP_URL}/api/keys/${videoId}?rendition=${r.name}\n${keyFile}\n`);
+      const remaining = env.MAX_ENCODE_SECONDS * 1000 - (Date.now() - t0);
+      if (remaining <= 0) throw new UnrecoverableError("Encoding deadline exceeded");
       await transcodeRendition({
+        timeoutMs: remaining,
         input,
         outDir,
         keyInfo,
@@ -117,13 +130,13 @@ export async function processVideo(job: Job<ProcessVideoJob>) {
           height: info.height,
           renditions: ladder.map((r) => ({
             name: r.name,
+            keyEnc: encryptedKeys.get(r.name),
             height: r.height,
             width: widthFor(info.width, info.height, r.height),
             bandwidth: peakBandwidth(r),
           })),
           masterKey: `${prefix}master.m3u8`,
           thumbnailKey: `${prefix}thumb.jpg`,
-          keyEnc: encryptKey(key),
           processedAt: new Date(),
           error: null,
           updatedAt: new Date(),
@@ -135,7 +148,7 @@ export async function processVideo(job: Job<ProcessVideoJob>) {
     console.log(
       `[${videoId}] ready: ${ladder.length} renditions, ${info.durationSec.toFixed(1)}s of video in ${seconds.toFixed(1)}s`,
     );
-    await runAiStage({ videoId, input, dir, prefix }); // transcript and search index
+    await runAiStage({ videoId, input, dir }); // transcript and search index
     return { renditions: ladder.length, seconds };
   } finally {
     // Runs on success, failure and retry, so a failed job never leaves disk behind.

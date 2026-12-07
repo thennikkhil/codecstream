@@ -11,6 +11,8 @@ import {
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { CreateUploadBody, ObjectIdString, PartsBody } from "@codecstream/shared";
 import { env } from "../env";
+import { mongo } from "../db";
+import { reservations, reserveUpload } from "../uploadQuota";
 import { s3 } from "../s3";
 import { uploads, videos, type UploadDoc } from "../collections";
 import { requireAuth } from "../middleware/requireAuth";
@@ -90,52 +92,46 @@ uploadsRouter.post("/", async (req, res) => {
   const limits = limitsFor(user.email);
   if (size > limits.maxBytes) return fail(res, 413, "file_too_large", { maxBytes: limits.maxBytes });
 
-  const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const [today, active] = await Promise.all([
-    uploads.countDocuments({ ownerId: user.id, createdAt: { $gte: since } }),
-    uploads.countDocuments({ ownerId: user.id, status: "in_progress" }),
-  ]);
-  if (today >= limits.maxPerDay) return fail(res, 429, "daily_upload_limit");
-  if (active >= limits.maxActive) return fail(res, 429, "too_many_active_uploads");
+  const uploadId = new ObjectId();
+  const denied = await reserveUpload(user.id, uploadId, limits);
+  if (denied) return fail(res, 429, denied);
 
   const videoId = new ObjectId();
   const ext =
     (filename.split(".").pop() ?? "mp4").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 5) || "mp4";
   const s3Key = `originals/${videoId.toHexString()}/source.${ext}`;
 
+  const totalParts = Math.ceil(size / PART_SIZE);
   const created = await s3.send(
     new CreateMultipartUploadCommand({ Bucket: env.S3_BUCKET, Key: s3Key, ContentType: contentType }),
-  );
-  if (!created.UploadId) return fail(res, 502, "s3_error");
-
-  const now = new Date();
-  const uploadId = new ObjectId();
-  const totalParts = Math.ceil(size / PART_SIZE);
-
-  await videos.insertOne({
-    _id: videoId,
-    ownerId: user.id,
-    title: title ?? filename,
-    filename,
-    status: "uploading",
-    sizeBytes: size,
-    createdAt: now,
-    updatedAt: now,
+  ).catch(async error => {
+    await reservations.deleteOne({ _id: uploadId });
+    throw error;
   });
-  await uploads.insertOne({
-    _id: uploadId,
-    videoId,
-    ownerId: user.id,
-    s3Key,
-    s3UploadId: created.UploadId,
-    contentType,
-    size,
-    partSize: PART_SIZE,
-    totalParts,
-    status: "in_progress",
-    createdAt: now,
-    expiresAt: new Date(now.getTime() + UPLOAD_TTL_MS),
-  });
+  const multipartId = created.UploadId;
+  if (!multipartId) {
+    await reservations.deleteOne({ _id: uploadId });
+    return fail(res, 502, "s3_error");
+  }
+
+  // Transfer the short reservation into an active upload atomically. Orphaned S3
+  // multipart uploads after a crash are collected by the bucket lifecycle rule.
+  await mongo.withSession(session => session.withTransaction(async () => {
+    const now = new Date();
+    const lease = await reservations.updateOne(
+      { _id: uploadId, pendingUntil: { $gt: now } }, { $unset: { pendingUntil: "" } }, { session },
+    );
+    if (!lease.matchedCount) throw new Error("Upload reservation expired");
+    await videos.insertOne({
+      _id: videoId, ownerId: user.id, title: title ?? filename, filename, status: "uploading",
+      sizeBytes: size, createdAt: now, updatedAt: now,
+    }, { session });
+    await uploads.insertOne({
+      _id: uploadId, videoId, ownerId: user.id, s3Key, s3UploadId: multipartId, contentType, size,
+      quotaReserved: true, partSize: PART_SIZE, totalParts, status: "in_progress", createdAt: now,
+      expiresAt: new Date(+now + UPLOAD_TTL_MS),
+    }, { session });
+  }));
 
   res.status(201).json({
     uploadId: uploadId.toHexString(),
@@ -165,6 +161,7 @@ uploadsRouter.post("/:id/parts", async (req, res) => {
           Key: up.s3Key,
           UploadId: up.s3UploadId,
           PartNumber: partNumber,
+          ContentLength: Math.min(up.partSize, up.size - (partNumber - 1) * up.partSize),
         }),
         { expiresIn: URL_TTL_SECONDS },
       ),

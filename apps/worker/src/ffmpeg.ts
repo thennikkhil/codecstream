@@ -10,11 +10,11 @@ export interface ProbeResult {
 
 export function run(cmd: string, args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
+    const p = spawn(cmd, args, { timeout: 300_000, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "pipe"] });
     let out = "";
     let err = "";
     p.stdout.on("data", (d) => (out += d));
-    p.stderr.on("data", (d) => (err += d));
+    p.stderr.on("data", (d) => (err = (err + d).slice(-8192)));
     p.on("error", reject);
     p.on("close", (code) => {
       if (code === 0) resolve(out);
@@ -49,6 +49,7 @@ export interface TranscodeOptions {
   input: string;
   outDir: string;
   keyInfo: string;
+  timeoutMs: number;
   height: number;
   videoKbps: number;
   audioKbps: number;
@@ -83,6 +84,7 @@ export function transcodeRendition(o: TranscodeOptions): Promise<void> {
     ...(o.hasAudio ? ["-c:a", "aac", "-b:a", `${o.audioKbps}k`, "-ac", "2"] : ["-an"]),
     "-f", "hls",
     "-hls_time", "4",
+    "-hls_flags", "periodic_rekey",
     "-hls_playlist_type", "vod",
     "-hls_key_info_file", o.keyInfo,
     "-hls_segment_filename", join(o.outDir, "seg_%05d.ts"),
@@ -90,10 +92,10 @@ export function transcodeRendition(o: TranscodeOptions): Promise<void> {
   ];
 
   return new Promise((resolve, reject) => {
-    const p = spawn("ffmpeg", args, { stdio: ["ignore", "pipe", "pipe"] });
+    const p = spawn("ffmpeg", args, { timeout: o.timeoutMs, killSignal: "SIGKILL", stdio: ["ignore", "pipe", "pipe"] });
     let err = "";
     let buf = "";
-    p.stderr.on("data", (d) => (err += d));
+    p.stderr.on("data", (d) => (err = (err + d).slice(-8192)));
     p.stdout.on("data", (d) => {
       buf += d;
       const lines = buf.split("\n");

@@ -3,7 +3,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import { Player } from "@/components/Player";
 
-type SharedVideo = { title: string; src: string; watermark: boolean; secret: string };
+type SharedVideo = { title: string; src: string; thumbnailUrl: string | null; watermark: boolean; secret: string };
 
 function WatchVideo({ id, secret }: { id: string; secret: string }) {
   const [video, setVideo] = useState<SharedVideo | null>(null);
@@ -32,7 +32,8 @@ function WatchVideo({ id, secret }: { id: string; secret: string }) {
   return (
     <main className={embedded ? "w-full" : "mx-auto my-auto w-full max-w-6xl px-4 py-6 sm:px-8"}>
       <h1 className={embedded ? "sr-only" : "mb-3 break-words text-xl font-semibold sm:mb-4 sm:text-2xl"}>{video.title}</h1>
-      <Player embedded={embedded} src={video.src} videoId={id} shareSecret={video.secret} sharedWatermark={video.watermark} />
+      <Player embedded={embedded} src={video.src} videoId={id} poster={video.thumbnailUrl}
+        shareSecret={video.secret} sharedWatermark={video.watermark} />
     </main>
   );
 }

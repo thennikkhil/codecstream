@@ -1,0 +1,21 @@
+name: Release checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --global pnpm@12.6.0
+      - run: pnpm install --frozen-lockfile
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Start isolated test services
+        run: docker compose -f compose.release-test.yml up -d --wait --wait-timeout 90
+      - run: pnpm --filter api typecheck && pnpm --filter worker typecheck
+      - run: pnpm --filter dashboard lint
+      - run: pnpm --filter api exec tsx --test tests/release.test.mjs
+      - run: pnpm --filter dashboard build

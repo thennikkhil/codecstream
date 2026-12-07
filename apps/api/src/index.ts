@@ -13,7 +13,10 @@ import { startUploadRecovery } from "./queue";
 import { aiRouter } from "./routes/ai";
 import { playbackRouter } from "./routes/playback";
 
+import { ensureQuotaIndexes } from "./uploadQuota";
+
 await ensureIndexes();
+await ensureQuotaIndexes();
 
 const app = express();
 app.set("trust proxy", 1); // we sit behind a reverse proxy once deployed

@@ -1,12 +1,24 @@
 "use client";
+import { useState, type Dispatch, type SetStateAction } from "react";
 import { api } from "@/lib/api";
 import type { VideoDto } from "@/lib/types";
 
-export function SecuritySettings({ video, onChange }: { video: VideoDto; onChange: (v: VideoDto) => void }) {
+export function SecuritySettings({ video, onChange }: { video: VideoDto; onChange: Dispatch<SetStateAction<VideoDto | null>> }) {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
   async function toggle(k: "watermark" | "deviceLimit") {
-    const settings = { ...video.settings, [k]: !video.settings[k] };
-    await api("PATCH", `/videos/${video.id}/settings`, settings);
-    onChange({ ...video, settings });
+    if (saving) return;
+    const value = !video.settings[k];
+    setSaving(true);
+    setError("");
+    try {
+      await api("PATCH", `/videos/${video.id}/settings`, { [k]: value });
+      onChange(current => current?.id === video.id ? { ...current, settings: { ...current.settings, [k]: value } } : current);
+    } catch {
+      setError("Could not save this setting. Try again.");
+    } finally {
+      setSaving(false);
+    }
   }
   const row = (k: "watermark" | "deviceLimit", title: string, text?: string) => (
     <label className="flex cursor-pointer items-center gap-4 py-4">
@@ -17,6 +29,7 @@ export function SecuritySettings({ video, onChange }: { video: VideoDto; onChang
       <span className="relative inline-flex shrink-0 items-center">
         <input
           type="checkbox"
+          disabled={saving}
           checked={video.settings[k]}
           onChange={() => void toggle(k)}
           className="peer sr-only"
@@ -39,8 +52,9 @@ export function SecuritySettings({ video, onChange }: { video: VideoDto; onChang
       <p className="mt-2 text-xs leading-5 text-[#4A5874]">Changes apply the next time the video is opened.</p>
       <div className="mt-5 divide-y divide-[#D7E4F6] border-y border-[#D7E4F6]">
         {row("watermark", "Viewer watermark", "Shows a moving viewer watermark during playback")}
-        {row("deviceLimit", "Limit to one device at a time")}
+        {row("deviceLimit", "Limit my signed-in playback to one device", "Shared watch links allow multiple viewers.")}
       </div>
+      {error && <p role="alert" className="mt-3 text-sm text-[#80514c]">{error}</p>}
     </section>
   );
 }
