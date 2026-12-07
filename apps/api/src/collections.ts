@@ -6,6 +6,7 @@ export interface RenditionDoc {
   height: number;
   width: number;
   bandwidth: number;
+  keyEnc?: string;
 }
 
 export interface VideoDoc {
@@ -48,6 +49,7 @@ export interface UploadDoc {
   s3UploadId: string;
   contentType: string;
   size: number;
+  quotaReserved?: boolean;
   partSize: number;
   totalParts: number;
   status: "in_progress" | "completed" | "aborted";

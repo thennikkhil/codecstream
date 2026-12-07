@@ -54,11 +54,11 @@ export function chunkItems(items: Item[], min = 30, max = 60) {
  * Runs after the video is already Ready. Failures here never fail the video
  * (and never re-run the encode); they only set transcriptStatus.
  */
-export async function runAiStage(o: { videoId: string; input: string; dir: string; prefix: string }) {
+export async function runAiStage(o: { videoId: string; input: string; dir: string }) {
   const _id = new ObjectId(o.videoId);
   const set = (f: Record<string, unknown>) => videos.updateOne({ _id }, { $set: { ...f, updatedAt: new Date() } });
   const audioKey = `tmp/${o.videoId}/audio.mp3`; // private: CloudFront only serves hls/*
-  const jobName = `cs-${o.videoId}-${Date.now()}`;
+  const jobName = `cs-${o.videoId}`;
   const t0 = Date.now();
   await set({ transcriptStatus: "processing", transcriptError: null });
   try {
@@ -75,7 +75,10 @@ export async function runAiStage(o: { videoId: string; input: string; dir: strin
         IdentifyLanguage: true,
         LanguageOptions: env.TRANSCRIBE_LANGS.split(",") as LanguageCode[],
       }),
-    );
+    ).catch(error => {
+      // A restarted worker resumes polling the existing job for this immutable upload.
+      if (!(error instanceof Error && error.name === "ConflictException")) throw error;
+    });
 
     let uri: string | undefined;
     let language: string | undefined;

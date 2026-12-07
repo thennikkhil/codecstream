@@ -17,8 +17,13 @@ worker.on("failed", async (job, err) => {
   if (!job) return;
   const lastAttempt = err instanceof UnrecoverableError || job.attemptsMade >= (job.opts.attempts ?? 1);
   if (lastAttempt) {
+    const _id = new ObjectId(job.data.videoId);
     await videos.updateOne(
-      { _id: new ObjectId(job.data.videoId), status: { $ne: "deleting" } },
+      { _id, status: "ready", transcriptStatus: "processing" },
+      { $set: { transcriptStatus: "failed", transcriptError: err.message.slice(0, 300), updatedAt: new Date() } },
+    );
+    await videos.updateOne(
+      { _id, status: { $in: ["processing", "uploaded"] } },
       { $set: { status: "failed", error: err.message.slice(0, 300), updatedAt: new Date() } },
     );
   }

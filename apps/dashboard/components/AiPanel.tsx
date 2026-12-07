@@ -9,7 +9,7 @@ interface Chunk {
   text: string;
 }
 interface Transcript {
-  status: string;
+  status: 'none' | 'processing' | 'failed' | 'ready';
   error: string | null;
   chunks: Chunk[];
 }
@@ -25,18 +25,22 @@ export function AiPanel({ videoId }: { videoId: string }) {
   // The transcript is built after the video is Ready, so poll until it finishes.
   useEffect(() => {
     let stop = false;
+    let poll: ReturnType<typeof setTimeout> | undefined;
     const load = async () => {
       try {
         const r = await api<Transcript>('GET', `/videos/${videoId}/transcript`);
         if (stop) return;
         setT(r);
-        if (r.status === 'processing' || r.status === 'none') setTimeout(load, 4000);
+        if (r.status === 'processing') poll = setTimeout(load, 4000);
       } catch {
         /* leave the panel empty */
       }
     };
     void load();
-    return () => void (stop = true);
+    return () => {
+      stop = true;
+      clearTimeout(poll);
+    };
   }, [videoId]);
 
   async function search() {
@@ -57,11 +61,14 @@ export function AiPanel({ videoId }: { videoId: string }) {
 
   if (!t) return null;
   if (t.status !== 'ready') {
+    const messages = {
+      none: 'No transcript has been generated for this video.',
+      processing: 'Preparing transcript…',
+      failed: `Transcript failed: ${t.error ?? 'unknown error'}`,
+    };
     return (
       <section className="rounded-lg border border-neutral-500/40 p-4 text-sm opacity-70">
-        {t.status === 'failed'
-          ? `Transcript failed: ${t.error ?? 'unknown error'}`
-          : 'Preparing transcript…'}
+        {messages[t.status]}
       </section>
     );
   }
