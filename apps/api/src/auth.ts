@@ -1,12 +1,14 @@
 import { createHmac } from "node:crypto";
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { isValidPassword, PASSWORD_POLICY_MESSAGE } from "@codecstream/shared";
 import { db } from "./db";
 import { sendEmail } from "./email";
 import { env } from "./env";
 import { redis } from "./redis";
+
+import { guestEmail } from "./guest";
 
 const emailLimits = {
   "/sign-in/email": { max: 10, windowSec: 60 },
@@ -27,6 +29,16 @@ export const auth = betterAuth({
   trustedOrigins: [env.DASHBOARD_ORIGIN],
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
+      const guestAddress = typeof ctx.body?.email === "string" && ctx.body.email.trim().toLowerCase() === guestEmail;
+      if (guestAddress && ["/sign-up/email", "/request-password-reset"].includes(ctx.path)) {
+        throw new APIError("FORBIDDEN", { message: "This address is reserved for guest access." });
+      }
+      if (["/change-password", "/change-email", "/update-user", "/revoke-sessions", "/revoke-other-sessions", "/revoke-session"].includes(ctx.path)) {
+        const session = await getSessionFromCtx(ctx);
+        if (session?.user.email === guestEmail) {
+          throw new APIError("FORBIDDEN", { message: "Shared guest account settings are locked." });
+        }
+      }
       // Count attempts per email independently of the proxy's IP rate limiting.
       const limit = emailLimits[ctx.path as keyof typeof emailLimits];
       const email = ctx.body?.email;

@@ -3,6 +3,7 @@ import cors from "cors";
 import rateLimit from "express-rate-limit";
 import { toNodeHandler } from "better-auth/node";
 import { env } from "./env";
+import { guestEmail } from "./guest";
 import { auth } from "./auth";
 import { ensureIndexes } from "./collections";
 import { requireAuth } from "./middleware/requireAuth";
@@ -42,6 +43,24 @@ app.get("/me", requireAuth, (_req, res) => {
 
 const limiter = (limit: number) =>
   rateLimit({ windowMs: 60_000, limit, standardHeaders: true, legacyHeaders: false });
+
+app.post("/guest-login", limiter(10), async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  if (req.get("origin") !== new URL(env.DASHBOARD_ORIGIN).origin) {
+    return res.sendStatus(403);
+  }
+  if (!process.env.GUEST_PASSWORD) return res.status(503).json({ error: "Guest access is unavailable." });
+
+  const result = await auth.handler(new Request(new URL("/api/auth/sign-in/email", env.BETTER_AUTH_URL), {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: env.DASHBOARD_ORIGIN },
+    body: JSON.stringify({ email: guestEmail, password: process.env.GUEST_PASSWORD, rememberMe: false }),
+  }));
+  for (const cookie of result.headers.getSetCookie()) res.append("Set-Cookie", cookie);
+  if (!result.ok) return res.status(result.status).json({ error: result.status === 429
+    ? "Too many guest sign-in attempts. Try again in a minute." : "Guest access is unavailable." });
+  return res.sendStatus(204);
+});
 
 app.use(limiter(300), playbackRouter);
 app.use(limiter(120), aiRouter);

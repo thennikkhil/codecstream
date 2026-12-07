@@ -79,6 +79,21 @@ function LoginForm() {
     }
   }
 
+  async function signInAsGuest() {
+    setError("");
+    setNotice("");
+    setIsSubmitting(true);
+    try {
+      const response = await fetch("/api/guest-login", { method: "POST" });
+      if (response.ok) router.push("/dashboard");
+      else setError(response.status === 429 ? "Too many guest sign-ins. Try again in a minute." : "Guest sign-in is unavailable.");
+    } catch {
+      setError("Unable to connect to the API.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   function toggleMode() {
     setError("");
     setNotice("");
@@ -167,6 +182,15 @@ function LoginForm() {
                   ? "Sign in"
                   : "Create account"}
             </button>
+            {mode === "signin" && (
+              <>
+                <button type="button" disabled={isSubmitting} onClick={signInAsGuest}
+                  className="h-12 w-full rounded-xl border border-[#0E4E9F] text-sm font-medium text-[#0E4E9F] hover:bg-[#D8EAFD] disabled:opacity-60">
+                  Sign in as a guest
+                </button>
+                <p className="text-xs text-[#4A5874]">Guests share a video library. Only upload files you can share with other visitors.</p>
+              </>
+            )}
           </form>
           <p className="mt-7 text-center text-sm text-[#4A5874]">
             {mode === "signin" ? "New to CodecStream?" : "Already have an account?"}{" "}

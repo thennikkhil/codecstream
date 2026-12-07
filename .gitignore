@@ -16,6 +16,11 @@ node_modules/
 .env.*
 !.env.example
 !.env.*.example
+.envrc
+.envrc.*
+!.envrc.example
+.npmrc
+!.npmrc.example
 
 # ───────────────────────────────────────────────
 # TypeScript build artefacts
@@ -50,7 +55,20 @@ yarn-error.log*
 *.key
 *.p12
 *.pfx
+*.ppk
+*.pkcs8
 .aws/
+.ssh/
+id_rsa
+id_dsa
+id_ecdsa
+id_ed25519
+id_ecdsa_sk
+id_ed25519_sk
+credentials.json
+secrets.json
+service-account*.json
+keyfile.json
 
 Friendly Gretting App/
 *.zip

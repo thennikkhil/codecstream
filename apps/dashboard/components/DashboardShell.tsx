@@ -1,9 +1,8 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { authClient } from "@/lib/auth-client";
 
 const navigation = [
@@ -12,12 +11,19 @@ const navigation = [
 ];
 
 export function Brand({ light = false }: { light?: boolean }) {
+  const filterId = useId();
   return (
     <Link href="/dashboard" className="inline-flex items-center gap-2.5" aria-label="CodecStream home">
-      <span className="relative size-9 shrink-0 overflow-hidden rounded-[10px] bg-white">
-        <Image src="/icon.png" alt="" width={50} height={50} unoptimized
-          className="absolute left-1/2 top-1/2 size-[50px] max-w-none -translate-x-1/2 -translate-y-1/2" />
-      </span>
+      <svg aria-hidden="true" viewBox="0 0 192 192" className="size-9 shrink-0">
+        <defs>
+          <filter id={filterId} colorInterpolationFilters="sRGB">
+            {/* The blue artwork has very little red. Key out its white matte on the page. */}
+            <feColorMatrix type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  -1.05 0 0 0 1.02" />
+          </filter>
+        </defs>
+        <image href="/icon.png" width="192" height="192" filter={`url(#${filterId})`}
+          transform="translate(96 96) scale(1.39) translate(-96 -96)" />
+      </svg>
       <span className={`text-[17px] font-semibold tracking-[-0.02em] ${light ? "text-white" : "text-[#0B1022]"}`}>CodecStream</span>
     </Link>
   );
