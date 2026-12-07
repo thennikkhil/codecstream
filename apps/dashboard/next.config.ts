@@ -13,10 +13,12 @@ if (
   throw new Error("API_ORIGIN must be an HTTP(S) origin, using HTTPS on Vercel.");
 }
 const API_ORIGIN = apiUrl.origin;
+const protectedPages = ["/dashboard/:path*", "/upload/:path*", "/videos/:path*", "/login", "/forgot-password", "/reset-password"];
 
 const nextConfig: NextConfig = {
   /* config options here */
   transpilePackages: ["@codecstream/shared"],
+  poweredByHeader: false,
   experimental: {
     agentFeedback: true,
   },
@@ -29,6 +31,24 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
+      },
+      ...protectedPages.map(source => ({
+        source,
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "X-Frame-Options", value: "DENY" },
+        ],
+      })),
+    ];
   },
   async rewrites() {
     return [

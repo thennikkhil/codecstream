@@ -13,6 +13,7 @@ export interface VideoDoc {
   _id: ObjectId;
   ownerId: string;
   shareSecret?: string;
+  share?: { nonce: string; expiresAt: Date };
   title: string;
   filename: string;
   status: "uploading" | "uploaded" | "processing" | "ready" | "failed" | "deleting";

@@ -16,6 +16,7 @@ export interface VideoDto {
   thumbnailUrl: string | null;
   playbackUrl: string | null;
   shareSecret?: string | null;
+  shareExpiresAt?: string | null;
 }
 
 export const isBusy = (s: VideoStatus) => s === "uploading" || s === "uploaded" || s === "processing";
