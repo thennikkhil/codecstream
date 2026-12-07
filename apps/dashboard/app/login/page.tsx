@@ -1,11 +1,22 @@
 "use client";
 
-import { Suspense, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { isValidPassword, PASSWORD_POLICY_MESSAGE } from "@codecstream/shared";
 import { Brand } from "@/components/DashboardShell";
 import { authClient } from "@/lib/auth-client";
+
+type Deadline = { email: string; until: number };
+
+function formatWait(seconds: number) {
+  if (seconds >= 3600) return "1 hour";
+  if (seconds >= 60) {
+    const minutes = Math.ceil(seconds / 60);
+    return `${minutes} minute${minutes === 1 ? "" : "s"}`;
+  }
+  return `${seconds} second${seconds === 1 ? "" : "s"}`;
+}
 
 export default function LoginPage() {
   return (
@@ -23,15 +34,67 @@ function LoginForm() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isResending, setIsResending] = useState(false);
+  const [email, setEmail] = useState("");
+  const [verification, setVerification] = useState<Deadline>();
+  const [loginLock, setLoginLock] = useState<Deadline>();
+  const [now, setNow] = useState(0);
+  const normalizedEmail = email.trim().toLowerCase();
+  const showVerification = verification?.email === normalizedEmail;
+  const verificationUntil = showVerification ? verification.until : 0;
+  const loginUntil = mode === "signin" && loginLock?.email === normalizedEmail ? loginLock.until : 0;
+  const verificationWait = Math.max(0, Math.ceil((verificationUntil - now) / 1000));
+  const loginWait = Math.max(0, Math.ceil((loginUntil - now) / 1000));
+  const busy = isSubmitting || isResending;
+  const timerRunning = verificationWait > 0 || loginWait > 0;
+
+  useEffect(() => {
+    if (!timerRunning) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, [timerRunning]);
+
+  async function resendVerification() {
+    if (busy || !showVerification || verificationWait) return;
+    setError("");
+    setNotice("");
+    setIsResending(true);
+    try {
+      let retryAfter = 0;
+      const result = await authClient.sendVerificationEmail({
+        email: normalizedEmail,
+        callbackURL: `${window.location.origin}/dashboard`,
+      }, {
+        onResponse({ response }) {
+          retryAfter = Number(response.headers.get("X-Verification-Retry-After")
+            ?? response.headers.get("Retry-After")
+            ?? response.headers.get("X-Retry-After"));
+        },
+      });
+
+      const requestedAt = Date.now();
+      setNow(requestedAt);
+      if (retryAfter > 0) setVerification({ email: normalizedEmail, until: requestedAt + retryAfter * 1000 });
+      if (!result.error) {
+        setNotice("If your account still needs verification, check your inbox for a link.");
+      } else if (!retryAfter) {
+        setError(result.error.message ?? "Unable to request a verification email.");
+      }
+    } catch {
+      setError("Unable to request a verification email. Try again shortly.");
+    } finally {
+      setIsResending(false);
+    }
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy || loginWait) return;
     setError("");
     setNotice("");
     setIsSubmitting(true);
 
     const formData = new FormData(event.currentTarget);
-    const email = String(formData.get("email"));
     const password = String(formData.get("password"));
     if (mode === "signup" && !isValidPassword(password)) {
       setError(PASSWORD_POLICY_MESSAGE);
@@ -40,23 +103,39 @@ function LoginForm() {
     }
 
     try {
+      let verificationRetry = 0;
+      let signInRetry = 0;
+      const fetchOptions = {
+        onResponse({ response }: { response: Response }) {
+          verificationRetry = Number(response.headers.get("X-Verification-Retry-After"));
+          signInRetry = Number(response.headers.get("Retry-After"));
+        },
+      };
       const result =
         mode === "signup"
           ? await authClient.signUp.email({
-              email,
+              email: normalizedEmail,
               password,
-              name: email.split("@")[0],
+              name: normalizedEmail.split("@")[0],
               callbackURL: `${window.location.origin}/dashboard`,
-            })
+            }, fetchOptions)
           : await authClient.signIn.email({
-              email,
+              email: normalizedEmail,
               password,
               callbackURL: `${window.location.origin}/dashboard`,
-            });
+            }, fetchOptions);
+
+      const requestedAt = Date.now();
+      setNow(requestedAt);
 
       if (result.error) {
+        if (mode === "signin" && result.error.code === "LOGIN_LOCKED" && signInRetry > 0) {
+          setLoginLock({ email: normalizedEmail, until: requestedAt + signInRetry * 1000 });
+          return;
+        }
         if (mode === "signin" && result.error.code === "EMAIL_NOT_VERIFIED") {
-          setNotice("Verify your email first. We've sent you a new link.");
+          setVerification({ email: normalizedEmail, until: requestedAt + verificationRetry * 1000 });
+          setNotice("Verify your email before signing in. Check your inbox for a link.");
           return;
         }
         setError(result.error.message ?? "Something went wrong");
@@ -64,7 +143,8 @@ function LoginForm() {
       }
 
       if (mode === "signup") {
-        setNotice("Check your email to verify your account, then sign in.");
+        setVerification({ email: normalizedEmail, until: requestedAt + verificationRetry * 1000 });
+        setNotice("Check your inbox for a verification link, then sign in.");
       } else {
         router.push("/dashboard");
       }
@@ -111,6 +191,14 @@ function LoginForm() {
                 name="email"
                 type="email"
                 autoComplete="email"
+                value={email}
+                onChange={(event) => {
+                  setEmail(event.target.value);
+                  setNow(Date.now());
+                  setError("");
+                  setNotice("");
+                }}
+                disabled={busy}
                 required
                 placeholder="you@company.com"
                 className="mt-2 h-12 w-full rounded-xl border border-[#D7E4F6] bg-[#FAFBFE] px-4 text-sm outline-none placeholder:text-[#8994a9] focus:border-[#0E4E9F] focus:ring-4 focus:ring-[#D8EAFD]"
@@ -125,7 +213,7 @@ function LoginForm() {
                 autoComplete={
                   mode === "signin" ? "current-password" : "new-password"
                 }
-                minLength={8}
+                minLength={mode === "signup" ? 8 : undefined}
                 required
                 placeholder={
                   mode === "signin" ? "Enter your password" : "Create a strong password"
@@ -156,9 +244,14 @@ function LoginForm() {
                 {error}
               </p>
             )}
+            {loginWait > 0 && (
+              <p role="alert" className="rounded-xl border border-[#ead8d5] bg-[#faf1f0] px-4 py-3 text-sm text-[#80514c]">
+                Too many failed sign-in attempts. Try again in {formatWait(loginWait)}.
+              </p>
+            )}
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={busy || loginWait > 0}
               className="h-12 w-full rounded-xl bg-[#0E4E9F] px-4 text-sm font-medium text-white shadow-sm hover:bg-[#0b4288] disabled:cursor-wait disabled:opacity-60"
             >
               {isSubmitting
@@ -167,10 +260,25 @@ function LoginForm() {
                   ? "Sign in"
                   : "Create account"}
             </button>
+            {showVerification && (
+              <div className="space-y-2 text-center">
+                <button
+                  type="button"
+                  onClick={resendVerification}
+                  disabled={busy || verificationWait > 0}
+                  className="text-sm font-semibold text-[#0E4E9F] hover:underline disabled:opacity-60 disabled:no-underline"
+                >
+                  {isResending ? "Requesting link..." : "Resend verification email"}
+                </button>
+                {verificationWait > 0 && (
+                  <p className="text-sm text-[#4A5874]">Available in {formatWait(verificationWait)}.</p>
+                )}
+              </div>
+            )}
           </form>
           <p className="mt-7 text-center text-sm text-[#4A5874]">
             {mode === "signin" ? "New to CodecStream?" : "Already have an account?"}{" "}
-            <button type="button" onClick={toggleMode} className="font-semibold text-[#0E4E9F] hover:underline">
+            <button type="button" onClick={toggleMode} disabled={busy} className="font-semibold text-[#0E4E9F] hover:underline">
               {mode === "signin" ? "Create an account" : "Sign in"}
             </button>
           </p>

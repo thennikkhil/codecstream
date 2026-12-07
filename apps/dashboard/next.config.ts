@@ -1,4 +1,7 @@
+import { createRequire } from "node:module";
 import type { NextConfig } from "next";
+
+const tailwindLoader = createRequire(import.meta.url).resolve("@tailwindcss/turbopack");
 
 const configuredOrigin = process.env.API_ORIGIN?.trim();
 const hosted = Boolean(process.env.VERCEL_ENV || process.env.VERCEL === "1");
@@ -25,7 +28,7 @@ const nextConfig: NextConfig = {
   turbopack: {
     rules: {
       "*.css": {
-        loaders: ["@tailwindcss/turbopack"],
+        loaders: [tailwindLoader],
         as: "*.css",
       },
     },

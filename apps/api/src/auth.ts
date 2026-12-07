@@ -1,10 +1,13 @@
 import { betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, isAPIError, sendVerificationEmailFn } from "better-auth/api";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { isValidPassword, PASSWORD_POLICY_MESSAGE } from "@codecstream/shared";
 import { db } from "./db";
 import { sendEmail } from "./email";
 import { env } from "./env";
+import { beginLogin, beginVerification, endLogin, type LoginAttempt } from "./auth-limits";
+
+const verificationRetryHeader = "X-Verification-Retry-After";
 
 export const auth = betterAuth({
   database: mongodbAdapter(db),
@@ -26,6 +29,66 @@ export const auth = betterAuth({
           message: PASSWORD_POLICY_MESSAGE,
         });
       }
+
+      const email = ctx.body?.email;
+      if (typeof email !== "string") return;
+      if (ctx.path === "/sign-in/email") {
+        const loginAttempt = await beginLogin(email);
+        return { context: { context: { loginAttempt } } };
+      }
+      if (ctx.path === "/send-verification-email") {
+        const { allowed, retryAfter } = await beginVerification(email);
+        if (!allowed) {
+          throw new APIError("TOO_MANY_REQUESTS", {
+            code: "VERIFICATION_RATE_LIMITED",
+            message: "Please wait before requesting another verification email.",
+            retryAfter,
+          }, { "Retry-After": String(retryAfter), "Cache-Control": "no-store" });
+        }
+        ctx.setHeader(verificationRetryHeader, String(retryAfter));
+      }
+    }),
+    after: createAuthMiddleware(async (ctx) => {
+      const result = ctx.context.returned;
+      const code = isAPIError(result) ? result.body?.code : undefined;
+      if (ctx.path === "/sign-in/email") {
+        const { loginAttempt } = ctx.context as typeof ctx.context & { loginAttempt?: LoginAttempt };
+        if (loginAttempt) {
+          const invalid = code === "INVALID_EMAIL_OR_PASSWORD" || code === "INVALID_EMAIL";
+          const accepted = !isAPIError(result) || code === "EMAIL_NOT_VERIFIED";
+          const lock = await endLogin(loginAttempt, invalid ? "rejected" : accepted ? "accepted" : "other");
+          if (lock) {
+            // The original sign-in error carries its own HTTP status.
+            if (ctx.request) return Response.json(lock.body, { status: lock.statusCode, headers: lock.headers });
+            throw lock;
+          }
+          if (invalid) {
+            throw new APIError("UNAUTHORIZED", {
+              code: "INVALID_EMAIL_OR_PASSWORD",
+              message: "Invalid email or password.",
+            });
+          }
+        }
+      }
+
+      const signedUp = ctx.path === "/sign-up/email" && !isAPIError(result);
+      const unverified = ctx.path === "/sign-in/email" && code === "EMAIL_NOT_VERIFIED";
+      if (!signedUp && !unverified) return;
+
+      const email = ctx.body.email.toLowerCase();
+      const signupResult = signedUp ? result as { user?: { id: string } } : undefined;
+      try {
+        const { allowed, retryAfter } = await beginVerification(email);
+        ctx.setHeader(verificationRetryHeader, String(retryAfter));
+        if (!allowed) return;
+        const account = await ctx.context.internalAdapter.findUserByEmail(email);
+        // Duplicate signups return a synthetic user to protect account privacy.
+        if (account && !account.user.emailVerified && (!signedUp || signupResult?.user?.id === account.user.id)) {
+          await sendVerificationEmailFn(ctx, account.user);
+        }
+      } catch {
+        ctx.context.logger.error("Unable to request an automatic verification email.");
+      }
     }),
   },
   emailAndPassword: {
@@ -40,8 +103,9 @@ export const auth = betterAuth({
     },
   },
   emailVerification: {
-    sendOnSignUp: true,
-    sendOnSignIn: true,
+    // Automatic sends run in the after hook so they share the explicit resend budget.
+    sendOnSignUp: false,
+    sendOnSignIn: false,
     autoSignInAfterVerification: true,
     expiresIn: 60 * 60,
     sendVerificationEmail: async ({ user, url }) => {
