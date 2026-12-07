@@ -6,6 +6,7 @@ import { DashboardShell } from "@/components/DashboardShell";
 import { authClient } from "@/lib/auth-client";
 import { api, ApiError } from "@/lib/api";
 import { SecuritySettings } from "@/components/SecuritySettings";
+import { ThumbnailSettings } from "@/components/ThumbnailSettings";
 import { AiPanel } from "@/components/AiPanel";
 import { Player } from "@/components/Player";
 import { fmtDuration, isBusy, statusBadge, type VideoDto } from "@/lib/types";
@@ -191,7 +192,7 @@ function VideoDetails() {
             <div className="mt-8 grid gap-6 xl:grid-cols-[1fr_350px]">
               <div className="min-w-0">
                 {video.playbackUrl ? (
-                  <Player src={video.playbackUrl} videoId={video.id} />
+                  <Player src={video.playbackUrl} videoId={video.id} poster={video.thumbnailUrl} />
                 ) : video.status === "ready" ? (
                   <p className="rounded-2xl border border-[#D7E4F6] bg-[#FAFBFE] p-5 text-sm text-[#7a6740]">Ready, but the CDN address is not configured on the API yet.</p>
                 ) : video.status === "failed" ? (
@@ -214,6 +215,11 @@ function VideoDetails() {
               </div>
               {video.playbackUrl && (
                 <aside>
+                  <ThumbnailSettings
+                    key={video.id}
+                    video={video}
+                    onChange={thumbnail => setVideo(current => current?.id === video.id ? { ...current, ...thumbnail } : current)}
+                  />
                   <section className="mb-6 rounded-2xl border border-[#D7E4F6] bg-[#FAFBFE] p-5">
                     <h2 className="font-semibold">Share video</h2>
                     <p className="my-3 text-sm text-[#4A5874]">

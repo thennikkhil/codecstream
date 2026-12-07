@@ -28,6 +28,7 @@ export interface VideoDoc {
   renditions?: RenditionDoc[];
   masterKey?: string;
   thumbnailKey?: string;
+  customThumbnailKey?: string;
   keyEnc?: string; // AES-128 video key, encrypted with KEY_ENCRYPTION_SECRET. Never returned to clients.
   error?: string | null;
   processedAt?: Date;

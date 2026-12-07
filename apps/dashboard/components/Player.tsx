@@ -15,9 +15,10 @@ interface TokenRes {
   resumeAt: number;
 }
 
-export function Player({ src, videoId, shareSecret, sharedWatermark, embedded = false }: {
+export function Player({ src, videoId, poster, shareSecret, sharedWatermark, embedded = false }: {
   src: string;
   videoId: string;
+  poster?: string | null;
   shareSecret?: string;
   sharedWatermark?: boolean;
   embedded?: boolean;
@@ -183,6 +184,7 @@ export function Player({ src, videoId, shareSecret, sharedWatermark, embedded = 
       >
         <video
           ref={videoRef}
+          poster={poster ?? undefined}
           controls
           playsInline
           controlsList="noremoteplayback"

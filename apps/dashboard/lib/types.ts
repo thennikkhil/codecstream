@@ -14,6 +14,7 @@ export interface VideoDto {
   settings: { watermark: boolean; deviceLimit: boolean };
   renditions: { name: string; height: number; width: number }[];
   thumbnailUrl: string | null;
+  hasCustomThumbnail: boolean;
   playbackUrl: string | null;
   shareSecret?: string | null;
   shareExpiresAt?: string | null;

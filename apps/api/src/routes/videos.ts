@@ -1,13 +1,15 @@
-import { Router } from "express";
+import { randomUUID } from "node:crypto";
+import { raw, Router, type ErrorRequestHandler } from "express";
 import { ObjectId } from "mongodb";
 import { z } from "zod";
-import { AbortMultipartUploadCommand, DeleteObjectsCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
+import { AbortMultipartUploadCommand, DeleteObjectCommand, DeleteObjectsCommand, ListObjectsV2Command, PutObjectCommand } from "@aws-sdk/client-s3";
 import { s3 } from "../s3";
-import { ObjectIdString } from "@codecstream/shared";
+import { MAX_THUMBNAIL_BYTES, ObjectIdString, THUMBNAIL_TYPES } from "@codecstream/shared";
 import { env } from "../env";
 import { chunks, settingsOf, uploads, videos, watchProgress, type VideoDoc } from "../collections";
 import { requireAuth } from "../middleware/requireAuth";
 import { newShare, shareDetails } from "../sharedVideo";
+import { encodeThumbnail, videoThumbnail } from "../videoThumbnail";
 
 export const videosRouter = Router();
 videosRouter.use(requireAuth);
@@ -29,7 +31,7 @@ function toDto(v: VideoDoc) {
     error: v.error ?? null,
     settings: settingsOf(v),
     renditions: (v.renditions ?? []).map((r) => ({ name: r.name, height: r.height, width: r.width })),
-    thumbnailUrl: cdn && v.thumbnailKey ? `${cdn}/${v.thumbnailKey}` : null,
+    ...videoThumbnail(v),
     playbackUrl: cdn && ready && v.masterKey ? `${cdn}/${v.masterKey}` : null,
   };
 }
@@ -76,6 +78,69 @@ videosRouter.put("/:id/sharing", async (req, res) => {
   if (!updated) return void res.status(404).json({ error: "not_found" });
   res.set("Cache-Control", "private, no-store").json(shareDetails(updated));
 });
+
+const thumbnailBody = raw({ type: [...THUMBNAIL_TYPES], limit: MAX_THUMBNAIL_BYTES, inflate: false });
+
+async function removeThumbnail(key: string | undefined) {
+  if (!key) return;
+  try {
+    await s3.send(new DeleteObjectCommand({ Bucket: env.S3_BUCKET, Key: key }));
+  } catch {
+    console.warn("Could not remove superseded custom thumbnail.");
+  }
+}
+
+videosRouter.put("/:id/thumbnail", thumbnailBody, async (req, res) => {
+  const parsedId = ObjectIdString.safeParse(req.params.id);
+  if (!parsedId.success) return void res.status(404).json({ error: "not_found" });
+  const filter = { _id: new ObjectId(parsedId.data), ownerId: res.locals.user.id, status: "ready" as const };
+  if (!await videos.findOne(filter, { projection: { _id: 1 } })) {
+    return void res.status(404).json({ error: "not_found" });
+  }
+  const contentType = req.is([...THUMBNAIL_TYPES]);
+  if (!contentType || !Buffer.isBuffer(req.body)) {
+    return void res.status(415).json({ error: "unsupported_thumbnail_type" });
+  }
+  const thumbnail = await encodeThumbnail(req.body, contentType);
+  if (!thumbnail) return void res.status(400).json({ error: "invalid_thumbnail" });
+
+  // A fresh URL avoids serving the previous image from the CDN cache.
+  const customThumbnailKey = `hls/${parsedId.data}/thumbnails/${randomUUID()}.jpg`;
+  await s3.send(new PutObjectCommand({
+    Bucket: env.S3_BUCKET,
+    Key: customThumbnailKey,
+    Body: thumbnail,
+    ContentType: "image/jpeg",
+    CacheControl: "public, max-age=300",
+  }));
+  const previous = await videos.findOneAndUpdate(filter, { $set: { customThumbnailKey } }, { returnDocument: "before" });
+  if (!previous) {
+    await removeThumbnail(customThumbnailKey);
+    return void res.status(404).json({ error: "not_found" });
+  }
+  await removeThumbnail(previous.customThumbnailKey);
+  res.json(videoThumbnail({ customThumbnailKey }));
+});
+
+videosRouter.delete("/:id/thumbnail", async (req, res) => {
+  const parsedId = ObjectIdString.safeParse(req.params.id);
+  if (!parsedId.success) return void res.status(404).json({ error: "not_found" });
+  const previous = await videos.findOneAndUpdate(
+    { _id: new ObjectId(parsedId.data), ownerId: res.locals.user.id, status: "ready" },
+    { $unset: { customThumbnailKey: "" } },
+    { returnDocument: "before" },
+  );
+  if (!previous) return void res.status(404).json({ error: "not_found" });
+  await removeThumbnail(previous.customThumbnailKey);
+  res.json(videoThumbnail({ thumbnailKey: previous.thumbnailKey }));
+});
+
+const thumbnailBodyError: ErrorRequestHandler = (error, _req, res, next) => {
+  if (error.type === "entity.too.large") return void res.status(413).json({ error: "thumbnail_too_large" });
+  if (error.type === "encoding.unsupported") return void res.status(415).json({ error: "unsupported_thumbnail_type" });
+  next(error);
+};
+videosRouter.use("/:id/thumbnail", thumbnailBodyError);
 
 const renameBody = z.object({ title: z.string().trim().min(1).max(200) }).strict();
 
