@@ -1,14 +1,13 @@
 import { auth } from "../src/auth";
 import { mongo } from "../src/db";
-import { guestEmail } from "../src/guest";
+import { guestEmail, guestPassword, isRetiredDemo } from "../src/guest";
 import { redis } from "../src/redis";
 import { limitsFor } from "../src/limits";
-import { env } from "../src/env";
 
 try {
-  const password = process.env.GUEST_PASSWORD;
+  const password = guestPassword();
   if (!password) throw new Error("Set GUEST_PASSWORD on the API.");
-  if (limitsFor(guestEmail).maxBytes !== 200 * 1024 * 1024 || env.DEMO_EMAIL?.toLowerCase() === guestEmail) {
+  if (limitsFor(guestEmail).maxBytes !== 200 * 1024 * 1024 || isRetiredDemo(guestEmail)) {
     throw new Error("The guest must be a regular active user.");
   }
   const context = await auth.$context;

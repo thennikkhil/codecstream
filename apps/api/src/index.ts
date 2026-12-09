@@ -3,7 +3,7 @@ import cors from "cors";
 import rateLimit from "express-rate-limit";
 import { toNodeHandler } from "better-auth/node";
 import { env } from "./env";
-import { guestEmail } from "./guest";
+import { guestEmail, guestPassword } from "./guest";
 import { auth } from "./auth";
 import { ensureIndexes } from "./collections";
 import { requireAuth } from "./middleware/requireAuth";
@@ -49,12 +49,13 @@ app.post("/guest-login", limiter(10), async (req, res) => {
   if (req.get("origin") !== new URL(env.DASHBOARD_ORIGIN).origin) {
     return res.sendStatus(403);
   }
-  if (!process.env.GUEST_PASSWORD) return res.status(503).json({ error: "Guest access is unavailable." });
+  const password = guestPassword();
+  if (!password) return res.status(503).json({ error: "Guest access is unavailable." });
 
   const result = await auth.handler(new Request(new URL("/api/auth/sign-in/email", env.BETTER_AUTH_URL), {
     method: "POST",
     headers: { "Content-Type": "application/json", Origin: env.DASHBOARD_ORIGIN },
-    body: JSON.stringify({ email: guestEmail, password: process.env.GUEST_PASSWORD, rememberMe: false }),
+    body: JSON.stringify({ email: guestEmail, password, rememberMe: false }),
   }));
   for (const cookie of result.headers.getSetCookie()) res.append("Set-Cookie", cookie);
   if (!result.ok) return res.status(result.status).json({ error: result.status === 429
