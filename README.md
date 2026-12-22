@@ -118,8 +118,8 @@ Guest access uses a shared library. Only upload files you are comfortable sharin
 
 | Limit                        | Regular accounts, including guests | Configured owner |
 | ---------------------------- | ---------------------------------: | ---------------: |
-| Maximum file size            |                            200 MiB |            8 GiB |
-| Uploads per rolling 24 hours |                                  3 |               20 |
+| Maximum file size            |                            300 MiB |            8 GiB |
+| Uploads per rolling 24 hours |                                 10 |               20 |
 | Active uploads               |                                  1 |                3 |
 
 [Quota configuration](apps/api/src/limits.ts)

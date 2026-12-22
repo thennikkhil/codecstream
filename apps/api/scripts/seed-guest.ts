@@ -7,7 +7,7 @@ import { limitsFor } from "../src/limits";
 try {
   const password = guestPassword();
   if (!password) throw new Error("Set GUEST_PASSWORD on the API.");
-  if (limitsFor(guestEmail).maxBytes !== 200 * 1024 * 1024 || isRetiredDemo(guestEmail)) {
+  if (limitsFor(guestEmail).maxBytes !== 300 * 1024 * 1024 || isRetiredDemo(guestEmail)) {
     throw new Error("The guest must be a regular active user.");
   }
   const context = await auth.$context;
@@ -30,7 +30,7 @@ try {
     }
     await adapter.updateUser(user.id, { emailVerified: true });
   }
-  console.log("Verified guest account ready with a 200 MiB per-file limit.");
+  console.log("Verified guest account ready with a 300 MiB per-file limit.");
 } finally {
   redis.disconnect();
   await mongo.close();
