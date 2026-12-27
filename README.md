@@ -17,6 +17,10 @@ Rather than building another YouTube clone, I built the video infrastructure its
 
 **[Quickstart](#quickstart) · [Architecture](#system-architecture) · [API reference](#api-reference) · [Local development](#local-development)**
 
+**[Read the case study and watch the 4:16 walkthrough](https://www.heynik.me/codecstream)**
+
+[![CodecStream case study with the embedded video walkthrough](docs/images/codecstream-case-study.png)](https://www.heynik.me/codecstream)
+
 ## What CodecStream solves
 
 Uploading a video is easy. Reliably uploading gigabytes over an unstable connection, processing them without blocking an API, securely delivering multiple qualities, and finding a spoken phrase inside a recording is considerably harder.
